@@ -2,20 +2,17 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Dotar</title>
-    <link rel="stylesheet" href="style.css">
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Dotar Encoder</title>
+    <link rel="stylesheet" href="style.css" />
 </head>
 <body>
     <div class="container">
-        <h1>Dotar</h1>
-        <textarea id="inputText" placeholder="Digite seu texto ou código..."></textarea>
-        <div class="buttons">
-            <button onclick="codificar()">Codificar</button>
-            <button onclick="decodificar()">Decodificar</button>
-        </div>
-        <textarea id="outputText" placeholder="Resultado..." readonly></textarea>
+        <h1>Codificador Dotar</h1>
+        <textarea id="inputText" placeholder="Digite sua frase aqui..."></textarea>
+        <button onclick="encode()">Codificar</button>
+        <textarea id="outputText" readonly placeholder="Código aparecerá aqui..."></textarea>
     </div>
     <script src="script.js"></script>
 </body>
