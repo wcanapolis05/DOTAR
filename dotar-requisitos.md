@@ -46,7 +46,7 @@ O DOTAR é um sistema operacional 100% inteligente, baseado em intenção. Não 
 
 - **Livre (sem perguntar):** ler agenda/e-mail/documentos do próprio usuário, resumir, buscar, rascunhar.
 - **Com confirmação:** enviar e-mail ou mensagem, criar evento com convidados, compartilhar documento.
-- **Nunca sem ordem explícita:** apagar arquivos/e-mails, pagar qualquer coisa, mudar configurações de segurança.
+- **Confirmação reforçada** (decisão do Pedro, 30/12/2026): apagar arquivos/e-mails, pagar, transferir/fazer pix e mudar configurações de segurança não são recusados, mas exigem duas etapas — o DOTAR mostra exatamente o que será apagado/pago, item a item, o usuário confere a lista e confirma de novo ("Confirmar mesmo assim") antes de executar. Cancelar em qualquer etapa não executa nada. Cada etapa fica registrada no log auditável.
 
 Toda ação do agente fica registrada num log auditável: o que foi pedido, o que foi feito, quando.
 
