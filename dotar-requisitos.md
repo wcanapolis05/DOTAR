@@ -2,7 +2,7 @@
 
 Versão 1.0 — 30/12/2026
 Autor do projeto: Pedro Henrique Moreira Martins
-Contexto: TCC de Engenharia de Computação e futuro lançamento
+Contexto: projeto em desenvolvimento e futuro lançamento (TCC entra depois, quando Pedro começar a estudar o TCC)
 
 ## 1. Visão
 
@@ -50,7 +50,7 @@ O DOTAR é um sistema operacional 100% inteligente, baseado em intenção. Não 
 
 Toda ação do agente fica registrada num log auditável: o que foi pedido, o que foi feito, quando.
 
-## 7. Métricas do TCC
+## 7. Métricas de validação
 
 Comparar DOTAR × desktop tradicional nas 10 tarefas, com 5–10 profissionais do perfil beachhead:
 
@@ -59,7 +59,7 @@ Comparar DOTAR × desktop tradicional nas 10 tarefas, com 5–10 profissionais d
 - Satisfação (questionário SUS)
 - Taxa de conclusão sem ajuda
 
-A hipótese: intenção por voz + interface generativa reduz tempo e erros nas tarefas de agenda/e-mail/documentos. Se os números não sustentarem, o TCC relata isso — resultado negativo também é resultado.
+A hipótese: intenção por voz + interface generativa reduz tempo e erros nas tarefas de agenda/e-mail/documentos. Se os números não sustentarem, o projeto ajusta a rota — resultado negativo também é resultado.
 
 ## 8. Fora do escopo do MVP
 
