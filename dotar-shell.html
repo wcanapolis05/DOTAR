@@ -1,9 +1,9 @@
 <!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>DOTAR — Casca Fase 1</title>
+<title>Dot AR — Casca Fase 1</title>
 <style>
 *{box-sizing:border-box;font-family:-apple-system,Segoe UI,Roboto,sans-serif}
 body{margin:0;background:radial-gradient(900px 620px at 50% -10%,#101f42 0%,#05070d 62%);color:#eef1f8;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:26px 18px 120px;overflow-x:hidden}
-.logo{font-size:13px;letter-spacing:.55em;color:#8ea2c9}
+.logo{font-size:15px;letter-spacing:.18em;color:#8ea2c9}
 canvas{width:min(340px,88vw);height:min(340px,88vw);margin-top:8px}
 .state{font-size:13px;letter-spacing:.3em;color:#7fb0ff;text-transform:uppercase;min-height:18px;margin-top:-8px}
 .greet{font-size:23px;font-weight:600;margin:12px 0 6px;text-align:center}
@@ -40,12 +40,12 @@ canvas{width:min(340px,88vw);height:min(340px,88vw);margin-top:8px}
  .wait-label{width:100%;text-align:center;color:#62779e;font-size:11px;letter-spacing:.25em;text-transform:uppercase}
  @media(min-width:900px){#waiting{grid-column:2;justify-content:flex-start}.wait-label{text-align:left}}
  </style></head><body>
-<div class="logo">D O T A R</div>
+<div class="logo">Dot AR</div>
 <canvas id="cv" width="680" height="680"></canvas>
 <div class="state" id="state">Ouvindo você</div>
 <div class="greet" id="greet">Pode falar naturalmente, Pedro.</div>
 <div class="transcript" id="transcript"></div>
-<div id="voiceHint" style="font-size:12px;color:#62779e;letter-spacing:.08em;text-align:center;margin-top:4px">toque no núcleo para liberar o microfone</div>
+<div id="voiceHint" style="font-size:12px;color:#62779e;letter-spacing:.08em;text-align:center;margin-top:4px">toque no núcleo para liberar o microfone — depois é só chamar por “Dot”; a escuta para ao fechar a página</div>
 <div id="voiceName" style="font-size:11px;color:#45597d;letter-spacing:.08em;text-align:center;margin-top:2px"></div>
 <div id="waiting"></div><div id="cards"></div>
 <div class="chips">
@@ -331,12 +331,53 @@ intent=function(raw){const t=raw.toLowerCase().trim();
  logAction(nivel,raw,nivel==='confirmação'?'aguardando confirmação do usuário':'executado');
  return _intent3(raw)};
 
-// ===== Voz de verdade: escuta contínua sem botão de microfone =====
-// O toque no núcleo só libera o microfone do navegador na primeira vez.
-// Ciclo: ouve -> pensa -> responde falando -> volta a ouvir sozinho.
+// ===== Voz de verdade: palavra de ativação, sem botão de microfone =====
+// Nome e pronúncia (decisões do Pedro): o sistema é DOTAR, pronuncia-se
+// "Dot AR" (dót-ár), nunca "do-TÁR" — mas ao falar com ele, a chamada é
+// sempre "Dot" (dót). O navegador exige um primeiro toque para liberar o
+// microfone. Depois disso a casca fica em segundo plano esperando chamarem
+// "Dot" (alternativas aceitas: "Dot AR" e transcrições prováveis do
+// reconhecimento: dot ar, dótar, dotar, dotá, doutar...). A chamada só vale
+// no começo da fala: "dot" no meio de uma frase não acorda. Conversa sem a
+// chamada é ignorada e NÃO entra no log; só a ativação é registrada.
+// "Dot" sozinho acorda com "Pois não?"; "Dot, <comando>" executa direto.
+// Acordado, ele ouve comandos sem a chamada
+// até "para de ouvir" ou "dorme", que voltam ao estado de espera. Aviso
+// honesto: fechar a página encerra a escuta — palavra de ativação sempre
+// ligada é coisa de aplicativo instalado/serviço do sistema, não de página
+// no navegador.
 let voiceOn=false,rec=null,recActive=false,speakingNow=false;
+let escutaEstado='desligada'; // desligada | esperando | acordado
 const voiceHint=document.getElementById('voiceHint');
 function setHint(t){if(voiceHint)voiceHint.textContent=t}
+function extraiAtivacao(texto){
+ const m=String(texto||'').trim().match(/^(?:oi|ei|olá|ola)?[\s,.:;!-]*?(?:d[óo]t(?:i)?[\s-]+(?:ar|ár|a\s+r)|d[óo]tar|dotá|dota|doutar|doutá|douta|d[óo]t)(?=$|[\s,.:;!-])[\s,.:;!-]*(.*)$/i);
+ return m?{comando:(m[1]||'').trim()}:null}
+function mostraEstadoEscuta(){
+ if(!voiceOn)return;
+ if(escutaEstado==='esperando'){
+  setMode('listening','Esperando você chamar',.35);
+  greet.textContent='Estou aqui, Pedro. É só chamar por Dot.';
+  setHint('esperando você chamar por “Dot” · o navegador exige o primeiro toque e a escuta para ao fechar a página');
+ }else{
+  setMode('listening','Ouvindo você',.6);
+  greet.textContent='Pode falar, Pedro. Estou ouvindo.';
+  setHint('ouvindo você… diga “dorme” para eu voltar a esperar meu nome, ou toque no núcleo para pausar');
+ }}
+function ouviuFala(texto){
+ texto=String(texto||'').trim();if(!texto)return false;
+ if(escutaEstado==='esperando'){
+  const ativacao=extraiAtivacao(texto);
+  if(!ativacao)return false; // sem o nome: ignora, sem transcrever e sem log
+  transcript.textContent='"'+texto+'"';
+  escutaEstado='acordado';
+  logAction('livre','palavra de ativação','Dot chamado; escuta acordada');
+  if(ativacao.comando)intent(ativacao.comando);
+  else respond('Pois não?');
+  return true}
+ transcript.textContent='"'+texto+'"';
+ intent(texto);
+ return true}
 // Voz mais natural possível com o que o aparelho oferece: escolhe sozinho a
 // melhor voz pt-BR instalada (Natural/Neural e vozes online primeiro),
 // lembra a escolha do Pedro e fala sentença por sentença, com pausa entre
@@ -365,8 +406,15 @@ function escolheVoz(){const lista=vozesPtBr();if(!lista.length){vozAtual=null;mo
  mostraNomeVoz();return vozAtual}
 try{if(speechSynthesis.addEventListener)speechSynthesis.addEventListener('voiceschanged',escolheVoz)}catch(e){}
 escolheVoz();
+// Na tela o nome completo continua DOTAR/Dot AR e a chamada é Dot; para a
+// síntese, a grafia fonética garante "dót-ár"/"dót" em vez de "do-TÁR".
+function textoFalado(t){return String(t)
+ .replace(/\bDot\s+AR\b/gi,'Dót Ár')
+ .replace(/\bDOTAR\b/gi,'Dót Ár')
+ .replace(/\bDot\b/gi,'Dót')}
 function speak(t,onDone){try{
  if(!vozAtual)escolheVoz();
+ t=textoFalado(t);
  const sentencas=(String(t).match(/[^.!?…]+[.!?…]+["')\]]*\s*|[^.!?…]+$/g)||[t])
   .map(s=>s.trim()).filter(Boolean);
  speakingNow=true;let done=false;
@@ -386,31 +434,39 @@ function speak(t,onDone){try{
  }catch(e){speakingNow=false;if(onDone)onDone()}}
 function respond(say,html){setMode('speaking','Falando',.75);greet.textContent=say;if(html)card(html);
  if(recActive&&rec){try{rec.stop()}catch(e){}} // não ouvir a própria voz
- speak(say,()=>{setMode('listening','Ouvindo você',.45);
-  greet.textContent=voiceOn?'Pode falar, Pedro. Estou ouvindo.':'Pode falar naturalmente, Pedro.';
-  busy=false;if(voiceOn)setTimeout(listen,350)})}
+ speak(say,()=>{busy=false;
+  if(voiceOn)mostraEstadoEscuta();
+  else{setMode('listening','Ouvindo você',.45);greet.textContent='Pode falar naturalmente, Pedro.'}
+  if(voiceOn)setTimeout(listen,350)})}
 function listen(){if(!voiceOn||recActive||busy||speakingNow)return;
  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
- if(!SR){voiceOn=false;setHint('este navegador não libera o microfone — digite o comando, funciona igual');
+ if(!SR){voiceOn=false;escutaEstado='desligada';
+  setHint('este navegador não libera o microfone — digite o comando, funciona igual');
   greet.textContent='Microfone não disponível aqui. Digita o comando que funciona igual.';return}
  rec=new SR();rec.lang='pt-BR';rec.interimResults=true;rec.continuous=false;
- setMode('listening','Ouvindo você',.6);greet.textContent='Pode falar, Pedro. Estou ouvindo.';
- setHint('ouvindo… toque no núcleo para pausar a escuta');
+ mostraEstadoEscuta();
  rec.onstart=()=>{recActive=true};
- rec.onresult=e=>{let t='';for(const res of e.results)t+=res[0].transcript;transcript.textContent='"'+t+'"';
-  if(e.results[e.results.length-1].isFinal&&t.trim()){recActive=false;try{rec.stop()}catch(err){}intent(t.trim())}};
+ rec.onresult=e=>{let t='';for(const res of e.results)t+=res[0].transcript;
+  const final=e.results[e.results.length-1].isFinal;
+  // Esperando o nome, nem a transcrição aparece: conversa alheia não é comando.
+  if(escutaEstado!=='esperando'||extraiAtivacao(t))transcript.textContent='"'+t+'"';
+  if(final&&t.trim()){recActive=false;try{rec.stop()}catch(err){}ouviuFala(t.trim())}};
  rec.onerror=e=>{recActive=false;
-  if(e.error==='not-allowed'||e.error==='service-not-allowed'){voiceOn=false;
+  if(e.error==='not-allowed'||e.error==='service-not-allowed'){voiceOn=false;escutaEstado='desligada';
    setHint('microfone bloqueado — libere nas permissões do navegador e toque no núcleo de novo');
    greet.textContent='O navegador bloqueou o microfone, Pedro. Libera a permissão e toca no núcleo de novo.';return}
-  if(voiceOn&&!busy&&!speakingNow)setTimeout(listen,700)}; // sem fala/erro passageiro: volta a ouvir
+  if(voiceOn&&!busy&&!speakingNow)setTimeout(listen,700)}; // sem fala/erro passageiro: volta a escutar
  rec.onend=()=>{recActive=false;if(voiceOn&&!busy&&!speakingNow)setTimeout(listen,500)};
  try{rec.start()}catch(e){recActive=false;if(voiceOn)setTimeout(listen,900)}}
 document.getElementById('cv').addEventListener('click',()=>{
- if(voiceOn){voiceOn=false;if(recActive&&rec){try{rec.stop()}catch(e){}}
-  setHint('escuta pausada — toque no núcleo para voltar a ouvir');
+ if(voiceOn){voiceOn=false;escutaEstado='desligada';if(recActive&&rec){try{rec.stop()}catch(e){}}
+  setHint('escuta pausada — toque no núcleo para liberar o microfone de novo; depois é só chamar por “Dot”');
   greet.textContent='Escuta pausada, Pedro.';setMode('listening','Pausado',.35);return}
- voiceOn=true;setHint('liberando o microfone…');listen()});
+ // Primeiro toque: o navegador exige esse gesto para liberar o microfone.
+ // Daí em diante ele espera o nome em segundo plano, sem novo toque.
+ voiceOn=true;escutaEstado='esperando';
+ setHint('liberando o microfone… depois é só chamar por “Dot”; a escuta para ao fechar a página');
+ listen()});
 
 // ===== Modo teste: validação com profissionais reais (requisitos §7) =====
 // Roteiro guiado das 10 tarefas: mede tempo por tarefa, tentativas que não
@@ -937,6 +993,202 @@ intent=function(raw){const t=raw.toLowerCase().trim();
    logAction('livre',raw,'aplicativo da loja ainda não instalado');
    return thinkThen(()=>respond('O '+daLoja.nome+' ainda não está instalado, Pedro. Fala "instala o aplicativo '+daLoja.nome.toLowerCase()+'" que eu mostro as permissões pra você aprovar.'))}}
  return _intentLoja(raw)};
+
+// ===== Palavra de ativação: dormir sem desligar =====
+// "para de ouvir" / "dorme" não pausam o microfone: voltam ao estado
+// "esperando você chamar", e o próximo "Dot" acorda de novo sem toque.
+const _intentAtivacao=intent;
+intent=function(raw){const t=raw.toLowerCase().trim().replace(/[.!?…]+$/,'');
+ if(/^(para de ouvir|pare de ouvir|dorme|pode dormir|volta a dormir|vai dormir)$/.test(t)){
+  transcript.textContent='"'+raw+'"';
+  if(!voiceOn){
+   logAction('livre',raw,'escuta já estava desligada; microfone não liberado');
+   return respond('Ainda não estou ouvindo, Pedro. Toca no núcleo uma vez para liberar o microfone — depois é só me chamar pelo nome.')}
+  escutaEstado='esperando';
+  logAction('livre',raw,'voltou a esperar a palavra de ativação');
+  return respond('Tá bom, Pedro. Fico esperando — é só chamar por Dot quando precisar.')}
+ return _intentAtivacao(raw)};
+
+// ===== Lembretes que disparam de verdade (tarefa 8 do MVP) =====
+// Antes o lembrete era só texto guardado e nunca avisava. Agora o DOTAR
+// entende o quando ("daqui a 30 minutos", "amanhã às 9h", "sexta às 18h30",
+// "às 7 da noite"), guarda com horário e, na hora, fala o lembrete e mostra
+// cartão com "Feito" / "Adiar 10 min". Vencido com a página fechada dispara
+// ao abrir, dito como atrasado. Limite honesto: com a página fechada não há
+// aviso — isso é etapa de aplicativo instalado/notificação do sistema.
+const NUMEROS_LEMBRETE={um:1,uma:1,dois:2,duas:2,tres:3,quatro:4,cinco:5,seis:6,sete:7,oito:8,nove:9,dez:10,quinze:15,vinte:20,trinta:30};
+const DIAS_LEMBRETE={domingo:0,segunda:1,terca:2,quarta:3,quinta:4,sexta:5,sabado:6};
+function normalizaLembretes(){
+ const l=store.get('lembretes',[]).map(x=>typeof x==='string'
+  ?{texto:x,quando:null,feito:false,avisado:false,criado:null}
+  :{texto:x.texto,quando:x.quando||null,feito:!!x.feito,avisado:!!x.avisado,criado:x.criado||null});
+ return l}
+function salvaLembretes(l){store.set('lembretes',l)}
+function parseQuandoLembrete(texto,agora){
+ agora=agora||new Date();
+ const t=semAcento(String(texto||''));
+ let m=t.match(/daqui a (\d+|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|quinze|vinte|trinta) (minutos?|horas?)/)
+  ||t.match(/\bem (\d+) (minutos?|horas?)\b/);
+ if(m){const n=/^\d+$/.test(m[1])?parseInt(m[1],10):NUMEROS_LEMBRETE[m[1]];
+  return new Date(agora.getTime()+n*(m[2].startsWith('hora')?3600000:60000))}
+ let hora=null,minuto=0;
+ m=t.match(/\bas (\d{1,2})(?:h(\d{2})?|:(\d{2}))?/)||t.match(/\b(\d{1,2})h(\d{2})?\b/);
+ if(m){hora=parseInt(m[1],10);minuto=parseInt(m[2]||m[3]||'0',10);
+  if(/\bda (noite|tarde)\b/.test(t)&&hora<12)hora+=12;
+  if(/\bda manha\b/.test(t)&&hora===12)hora=0}
+ const monta=(base)=>{const d=new Date(base);d.setHours(hora===null?9:hora,minuto,0,0);return d};
+ if(/\bamanha\b/.test(t)){const b=new Date(agora);b.setDate(b.getDate()+1);return monta(b)}
+ for(const nome in DIAS_LEMBRETE){
+  if(new RegExp('\\b'+nome+'\\b').test(t)){
+   const b=new Date(agora);
+   b.setDate(b.getDate()+((DIAS_LEMBRETE[nome]-agora.getDay()+7)%7));
+   let d=monta(b);
+   if(d<=agora){b.setDate(b.getDate()+7);d=monta(b)}
+   return d}}
+ if(/\bhoje\b/.test(t)||hora!==null){
+  let d=monta(agora);
+  if(d<=agora&&!/\bhoje\b/.test(t)){const b=new Date(agora);b.setDate(b.getDate()+1);d=monta(b)}
+  return d}
+ return null}
+function fmtQuandoLembrete(iso){
+ if(!iso)return 'sem horário';
+ const d=new Date(iso),hoje=new Date(),amanha=new Date();amanha.setDate(amanha.getDate()+1);
+ const hh=String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
+ if(d.toDateString()===hoje.toDateString())return 'hoje às '+hh;
+ if(d.toDateString()===amanha.toDateString())return 'amanhã às '+hh;
+ return d.toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'numeric'})+' às '+hh}
+function listaLembretesHtml(l){
+ const pend=l.filter(x=>!x.feito).sort((a,b)=>(a.quando||'9999')<(b.quando||'9999')?-1:1);
+ return `<h3>Lembretes</h3>`+(pend.length
+  ?pend.map(x=>`<div class="row"><span>${esc(x.texto)}</span><span class="muted">${fmtQuandoLembrete(x.quando)}</span></div>`).join('')
+  :`<div class="row"><span class="muted">Nenhum lembrete em aberto. Diga: me lembra de… amanhã às 9h</span></div>`)
+ +`<div class="row"><span class="muted">Eu aviso falando e no cartão, com a página aberta. Fechou a página, o aviso espera você abrir de novo.</span></div>`}
+function disparaLembrete(l,idx){
+ const x=l[idx];x.avisado=true;salvaLembretes(l);
+ const atrasado=Date.now()-new Date(x.quando).getTime()>120000;
+ logAction('livre','lembrete: '+x.texto,'disparado'+(atrasado?' (atrasado, página estava fechada)':''));
+ try{if(typeof Notification!=='undefined'&&Notification.permission==='granted')
+  new Notification('DOTAR — lembrete',{body:x.texto})}catch(e){}
+ const c=card(`<h3>Lembrete${atrasado?' (atrasado)':''}</h3>
+  <div class="row"><span>${esc(x.texto)}</span><span class="muted">${fmtQuandoLembrete(x.quando)}</span></div>
+  <div style="display:flex;gap:8px;margin-top:12px"><button class="chip" id="lemOk">Feito</button><button class="chip" id="lemAdia">Adiar 10 min</button></div>`);
+ respond('Lembrete, Pedro: '+x.texto+'.');
+ c.querySelector('#lemOk').onclick=()=>{const l2=normalizaLembretes();
+  const y=l2.find(z=>z.texto===x.texto&&z.quando===x.quando&&!z.feito);
+  if(y){y.feito=true;salvaLembretes(l2)}
+  logAction('livre','lembrete: '+x.texto,'marcado como feito');
+  c.innerHTML=`<h3>Lembrete feito</h3><div class="row"><span>${esc(x.texto)}</span></div>`;
+  respond('Feito, Pedro. Lembrete encerrado.')};
+ c.querySelector('#lemAdia').onclick=()=>{const l2=normalizaLembretes();
+  const y=l2.find(z=>z.texto===x.texto&&z.quando===x.quando&&!z.feito);
+  if(y){y.quando=new Date(Date.now()+600000).toISOString();y.avisado=false;salvaLembretes(l2)}
+  logAction('livre','lembrete: '+x.texto,'adiado por 10 minutos');
+  c.innerHTML=`<h3>Lembrete adiado</h3><div class="row"><span>${esc(x.texto)}</span><span class="muted">daqui a 10 minutos</span></div>`;
+  respond('Adiado, Pedro. Te lembro de novo daqui a 10 minutos.')};}
+function verificaLembretes(){
+ if(busy||speakingNow)return; // não atropela uma resposta em andamento
+ const l=normalizaLembretes(),agora=Date.now();
+ const idx=l.findIndex(x=>!x.feito&&!x.avisado&&x.quando&&new Date(x.quando).getTime()<=agora);
+ if(idx>=0)disparaLembrete(l,idx)}
+setInterval(verificaLembretes,20000);
+setTimeout(verificaLembretes,800);
+const _intentLembretes=intent;
+intent=function(raw){const t=raw.toLowerCase().trim();
+ if(testeAtual)return _intentLembretes(raw); // modo teste conta a tarefa pelo caminho dele
+ let m;
+ if(m=t.match(/^(?:adia|adiar)(?: o)? lembrete(?: por)? ?(\d+)? ?(?:minutos?|min)?$/)
+   ||t.match(/^lembra de novo em (\d+) minutos?$/)){
+  transcript.textContent='"'+raw+'"';
+  const minutos=parseInt(m[1]||'10',10);
+  return thinkThen(()=>{const l=normalizaLembretes();
+   const x=[...l].reverse().find(z=>!z.feito&&z.avisado)||[...l].reverse().find(z=>!z.feito&&z.quando);
+   if(!x)return respond('Nenhum lembrete em aberto pra adiar, Pedro.');
+   x.quando=new Date(Date.now()+minutos*60000).toISOString();x.avisado=false;salvaLembretes(l);
+   logAction('livre',raw,'lembrete adiado por '+minutos+' minutos: '+x.texto);
+   respond('Adiado, Pedro. Te lembro de novo daqui a '+minutos+' minutos.',
+    `<h3>Lembrete adiado</h3><div class="row"><span>${esc(x.texto)}</span><span class="muted">${fmtQuandoLembrete(x.quando)}</span></div>`)})}
+ if(/^(já fiz|ja fiz|marca como feito|feito)$/.test(t)){
+  transcript.textContent='"'+raw+'"';
+  return thinkThen(()=>{const l=normalizaLembretes();
+   const x=[...l].reverse().find(z=>!z.feito&&z.avisado);
+   if(!x)return respond('Nenhum lembrete avisado esperando o "feito", Pedro.');
+   x.feito=true;salvaLembretes(l);
+   logAction('livre',raw,'lembrete marcado como feito: '+x.texto);
+   respond('Feito, Pedro. Lembrete encerrado: '+x.texto+'.',listaLembretesHtml(l))})}
+ if(m=t.match(/^cancela(?:r)? (?:o )?lembrete (?:de )?(.+)$/)){
+  transcript.textContent='"'+raw+'"';
+  return thinkThen(()=>{const l=normalizaLembretes();
+   const alvo=semAcento(m[1].trim());
+   const idx=l.findIndex(z=>!z.feito&&semAcento(z.texto).includes(alvo));
+   if(idx<0)return respond('Não achei esse lembrete em aberto, Pedro.',listaLembretesHtml(l));
+   const removido=l.splice(idx,1)[0];salvaLembretes(l);
+   logAction('livre',raw,'lembrete cancelado: '+removido.texto);
+   respond('Lembrete cancelado, Pedro: '+removido.texto+'.',listaLembretesHtml(l))})}
+ if(/^(?:meus lembretes|lista(?:r)? (?:os )?lembretes?)$/.test(t)){
+  transcript.textContent='"'+raw+'"';
+  return thinkThen(()=>{const l=normalizaLembretes();
+   const pend=l.filter(x=>!x.feito).length;
+   logAction('livre',raw,'listou '+pend+' lembrete(s) em aberto');
+   respond(pend?'Você tem '+pend+' lembrete(s) em aberto, Pedro.':'Nenhum lembrete em aberto, Pedro.',
+    listaLembretesHtml(l))})}
+ if(m=t.match(/me lembra de (.+)/)){
+  transcript.textContent='"'+raw+'"';
+  const texto=m[1].trim().replace(/[.!]+$/,'');
+  return thinkThen(()=>{const quando=parseQuandoLembrete(texto);
+   const l=normalizaLembretes();
+   l.push({texto,quando:quando?quando.toISOString():null,feito:false,avisado:false,criado:new Date().toISOString()});
+   salvaLembretes(l);
+   logAction('livre',raw,quando?'lembrete guardado para '+fmtQuandoLembrete(quando.toISOString()):'lembrete guardado sem horário');
+   respond(quando
+     ?'Lembrete guardado, Pedro: '+texto+'. Te aviso '+fmtQuandoLembrete(quando.toISOString())+'.'
+     :'Guardei sem horário, Pedro: '+texto+'. Pra eu avisar na hora, fala o quando — tipo "amanhã às 9h" ou "daqui a 30 minutos".',
+    listaLembretesHtml(l))})}
+ return _intentLembretes(raw)};
+
+// ===== Ajuda: o que o Dot sabe fazer (descoberta por voz) =====
+// Quem testa pela primeira vez não tem menu pra olhar — o sistema é sem
+// janelas e sem ícones. "Ajuda" / "o que você sabe fazer" mostra os
+// comandos agrupados por assunto, com exemplos faláveis. Nível livre,
+// entra no log. No modo teste de validação, delega (não entrega comando).
+function taskAjuda(){
+ const grupo=(titulo,itens)=>`<div class="row"><span><b>${titulo}</b></span></div>`+
+  itens.map(i=>`<div class="row"><span>“${i[0]}”</span><span class="muted">${i[1]}</span></div>`).join('');
+ const html=`<h3>O que eu sei fazer</h3>`+
+  grupo('Seu dia e sua agenda',[
+   ['Como tá meu dia?','agenda, e-mails e pendências num cartão só'],
+   ['Agenda reunião com a Ana amanhã às 10h','cria com a sua confirmação'],
+   ['Prepara minha reunião das 14h','pauta, participantes e documentos'],
+   ['Fecha meu dia','o que foi feito e o que ficou pra amanhã']])+
+  grupo('E-mail e documentos',[
+   ['Resume meus e-mails','separa o que precisa de resposta'],
+   ['Responde que aceito e mando sexta','rascunho pronto, envia só com aprovação'],
+   ['Acha o contrato da casa','busca pelo conteúdo'],
+   ['Resume esse contrato','datas, valores e obrigações'],
+   ['Transforma minhas anotações em ata','documento formatado']])+
+  grupo('Lembretes',[
+   ['Me lembra de pagar o boleto sexta às 9h','aviso falando na hora'],
+   ['Meus lembretes','lista o que está em aberto'],
+   ['Já fiz / adia o lembrete','encerra ou empurra o aviso']])+
+  grupo('Aplicativos',[
+   ['Quais aplicativos você tem?','lista com permissões e estado'],
+   ['Abre o WhatsApp / abre o Instagram','prepara mensagem e legenda, nunca envia sozinho'],
+   ['Abre a loja','catálogo para instalar aplicativos'],
+   ['Adiciona leite na lista de compras','lista por voz']])+
+  grupo('Sistema e segurança',[
+   ['Mostra o log','tudo que eu fiz, registrado'],
+   ['Mostra as vozes / troca a voz','escolha da voz que fala com você'],
+   ['Dorme','volto a esperar você chamar por Dot'],
+   ['Apagar, pagar, transferir','só com confirmação reforçada, item a item']]);
+ respond('Posso cuidar do seu dia, Pedro: agenda, e-mails, documentos, lembretes e aplicativos — tudo por voz. '
+  +'Experimenta falar: como tá meu dia. E pra me chamar, é só dizer Dot.',html)}
+const _intentAjuda=intent;
+intent=function(raw){const t=raw.toLowerCase().trim().replace(/[.!?…]+$/,'');
+ if(testeAtual)return _intentAjuda(raw); // no teste, ajuda não entrega o comando da tarefa
+ if(/^(ajuda|me ajuda|o que você sabe fazer|o que voce sabe fazer|o que você pode fazer|o que voce pode fazer|quais são seus comandos|quais sao seus comandos|seus comandos|comandos)$/.test(t)){
+  transcript.textContent='"'+raw+'"';
+  logAction('livre',raw,'ajuda exibida');
+  return thinkThen(taskAjuda)}
+ return _intentAjuda(raw)};
 
 setMode('listening','Pronto pra ouvir',.45);
 </script></body></html>

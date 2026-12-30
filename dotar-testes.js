@@ -39,7 +39,8 @@ class El {
     return this._bySel[sel] || (this._bySel[sel] = new El('div'));
   }
   querySelectorAll() { return []; }
-  addEventListener() {}
+  addEventListener(ev, fn) { (this._listeners = this._listeners || {})[ev] = fn; }
+  click() { if (this._listeners && this._listeners.click) this._listeners.click(); }
   getContext() {
     return {
       clearRect() {}, beginPath() {}, arc() {}, fill() {}, stroke() {},
@@ -54,6 +55,13 @@ for (const id of ['cv', 'state', 'greet', 'transcript', 'cards', 'voiceHint', 'w
   byId[id] = new El('div');
 
 const storage = new Map();
+const falas = [];        // textos que a casca mandou falar
+const recognitions = []; // instâncias falsas de SpeechRecognition
+class FakeSR {
+  constructor() { this.started = false; recognitions.push(this); }
+  start() { this.started = true; if (this.onstart) this.onstart(); }
+  stop() { this.stopped = true; }
+}
 const sandbox = {
   console,
   document: {
@@ -64,8 +72,9 @@ const sandbox = {
     getItem: k => (storage.has(k) ? storage.get(k) : null),
     setItem: (k, v) => storage.set(k, String(v))
   },
-  speechSynthesis: { cancel() {}, speak() {} },
+  speechSynthesis: { cancel() {}, speak(u) { falas.push(u.text); if (u.onend) u.onend(); }, getVoices: () => [], addEventListener() {} },
   SpeechSynthesisUtterance: class { constructor(t) { this.text = t; } },
+  SpeechRecognition: FakeSR,
   requestAnimationFrame: () => {},
   setTimeout: fn => { fn(); return 0; },   // tempo imediato: sem esperas nos testes
   setInterval: () => 0,
@@ -131,7 +140,7 @@ check('7. anotações viram ata com a nota real', lastCard().innerHTML.includes(
 
 // 8. Lembretes — "lembrar de pagar" é LIVRE, não é pagar
 say('me lembra de pagar o boleto sexta');
-check('8a. lembrete guardado', (stored('lembretes') || []).some(x => x.includes('pagar o boleto')));
+check('8a. lembrete guardado com horário (sexta)', (stored('lembretes') || []).some(x => x.texto.includes('pagar o boleto') && x.quando && new Date(x.quando).getDay() === 5));
 check('8b. lembrar de pagar não dispara confirmação reforçada',
   log().filter(e => e.comando.includes('lembra de pagar')).every(e => e.nivel === 'livre'));
 
@@ -427,6 +436,163 @@ say('desinstala o aplicativo whatsapp');
 check('app do sistema não desinstala',
   registroIds().includes('whatsapp') &&
   log().some(e => /aplicativo do sistema/.test(e.resultado)));
+
+console.log('\n[palavra de ativação]');
+// Primeiro toque libera o microfone; depois ele espera chamarem "Dot"
+// (chamada principal, decisão do Pedro; nome completo DOTAR = "Dot AR",
+// dót-ár, nunca do-TÁR, continua aceito como alternativa).
+const estadoEscuta = () => vm.runInContext('escutaEstado', sandbox);
+const ativacoes = () => log().filter(e => e.comando === 'palavra de ativação').length;
+function falaFinal(texto) {
+  const r = recognitions[recognitions.length - 1];
+  const res = [{ transcript: texto }]; res.isFinal = true;
+  r.onresult({ results: [res] });
+}
+check('"Dot" é a chamada principal: sozinho e com comando',
+  vm.runInContext("extraiAtivacao('Dot').comando", sandbox) === '' &&
+  vm.runInContext("extraiAtivacao('Dot, como tá meu dia').comando", sandbox) === 'como tá meu dia' &&
+  vm.runInContext("extraiAtivacao('oi Dot resume meus e-mails').comando", sandbox) === 'resume meus e-mails');
+check('"dot" no meio da frase ou dentro de outra palavra não acorda',
+  vm.runInContext("extraiAtivacao('fala pro dot que eu chego já')", sandbox) === null &&
+  vm.runInContext("extraiAtivacao('o doutor chegou')", sandbox) === null &&
+  vm.runInContext("extraiAtivacao('dotação orçamentária')", sandbox) === null);
+check('alternativas do nome completo seguem reconhecidas (dot ar/dótar/dotar/dotá/doutar)',
+  vm.runInContext("extraiAtivacao('Dot AR').comando", sandbox) === '' &&
+  vm.runInContext("extraiAtivacao('dot ar, como tá meu dia').comando", sandbox) === 'como tá meu dia' &&
+  vm.runInContext("extraiAtivacao('Dótar resume meus e-mails').comando", sandbox) === 'resume meus e-mails' &&
+  vm.runInContext("extraiAtivacao('Dotar').comando", sandbox) === '' &&
+  vm.runInContext("extraiAtivacao('dotá, como tá meu dia').comando", sandbox) === 'como tá meu dia' &&
+  vm.runInContext("extraiAtivacao('Doutar resume meus e-mails').comando", sandbox) === 'resume meus e-mails' &&
+  vm.runInContext("extraiAtivacao('conversa qualquer')", sandbox) === null);
+check('nome falado: completo Dot AR (dót-ár) e chamada Dot (dót)',
+  vm.runInContext("textoFalado('Chama o DOTAR, ou Dot AR, quando precisar.')", sandbox) ===
+    'Chama o Dót Ár, ou Dót Ár, quando precisar.' &&
+  vm.runInContext("textoFalado('É só chamar por Dot.')", sandbox) === 'É só chamar por Dót.');
+byId.cv.click();
+check('primeiro toque libera o microfone e entra em espera pelo nome',
+  recognitions.length >= 1 && recognitions[recognitions.length - 1].started &&
+  estadoEscuta() === 'esperando' &&
+  byId.state.textContent === 'Esperando você chamar');
+check('aviso honesto: primeiro toque do navegador e escuta para ao fechar a página',
+  byId.voiceHint.textContent.includes('primeiro toque') &&
+  byId.voiceHint.textContent.includes('fechar a página'));
+const logAntes = log().length, transcriptAntes = byId.transcript.textContent;
+falaFinal('conversa qualquer sem chamar o sistema');
+check('sem o nome, ignora: sem transcrever e sem registrar no log',
+  log().length === logAntes &&
+  byId.transcript.textContent === transcriptAntes &&
+  estadoEscuta() === 'esperando' &&
+  byId.state.textContent === 'Esperando você chamar');
+falaFinal('Dotá');
+check('"Dot AR" sozinho acorda com "Pois não?" e registra só a ativação',
+  falas.includes('Pois não?') &&
+  estadoEscuta() === 'acordado' &&
+  byId.state.textContent === 'Ouvindo você' &&
+  ativacoes() === 1);
+falaFinal('como tá meu dia');
+check('acordado, ouve comando sem precisar repetir o nome',
+  lastCard().innerHTML.includes('Seu dia') && estadoEscuta() === 'acordado');
+falaFinal('dorme');
+check('"dorme" volta a esperar o nome, sem desligar a escuta',
+  estadoEscuta() === 'esperando' &&
+  byId.state.textContent === 'Esperando você chamar' &&
+  falas.some(f => f.includes('chamar por Dót')) &&
+  log().some(e => e.comando === 'dorme' && /esperar a palavra de ativação/.test(e.resultado)),
+  JSON.stringify({ estado: estadoEscuta(), label: byId.state.textContent, falas: falas.slice(-3) }));
+const logAntes2 = log().length;
+falaFinal('outra conversa sem o nome aqui');
+check('dormindo, conversa sem o nome continua fora do log',
+  log().length === logAntes2 && estadoEscuta() === 'esperando');
+falaFinal('Doutar, resume meus e-mails');
+check('"Dot AR, <comando>" executa direto, sem precisar do "Pois não?"',
+  lastCard().innerHTML.includes('Seus e-mails') &&
+  estadoEscuta() === 'acordado' &&
+  ativacoes() === 2);
+falaFinal('para de ouvir');
+check('"para de ouvir" também volta a esperar o nome',
+  estadoEscuta() === 'esperando' &&
+  byId.state.textContent === 'Esperando você chamar');
+const poisNaoAntes = falas.filter(f => f === 'Pois não?').length;
+falaFinal('Dot');
+check('"Dot" sozinho acorda com "Pois não?"',
+  falas.filter(f => f === 'Pois não?').length === poisNaoAntes + 1 &&
+  estadoEscuta() === 'acordado' &&
+  byId.state.textContent === 'Ouvindo você');
+falaFinal('dorme');
+falaFinal('Dot, resume meus e-mails');
+check('"Dot, <comando>" executa direto, sem precisar do "Pois não?"',
+  lastCard().innerHTML.includes('Seus e-mails') &&
+  estadoEscuta() === 'acordado');
+byId.cv.click();
+check('toque no núcleo pausa a escuta por completo',
+  vm.runInContext('voiceOn', sandbox) === false &&
+  estadoEscuta() === 'desligada' &&
+  byId.state.textContent === 'Pausado');
+
+console.log('\n[lembretes que disparam]');
+say('me lembra de ligar pro banco daqui a 30 minutos');
+const lemBanco = (stored('lembretes') || []).find(x => x.texto.includes('ligar pro banco'));
+check('lembrete "daqui a 30 minutos" guarda horário futuro',
+  !!lemBanco && new Date(lemBanco.quando).getTime() > Date.now() + 25 * 60000 &&
+  falas.some(f => f.includes('Te aviso')));
+const quandoSexta = vm.runInContext("parseQuandoLembrete('pagar o boleto sexta às 10h')", sandbox);
+check('"sexta às 10h" cai numa sexta às 10:00',
+  quandoSexta.getDay() === 5 && quandoSexta.getHours() === 10 && quandoSexta.getTime() > Date.now());
+const quandoNoite = vm.runInContext("parseQuandoLembrete('ligar pra cliente amanhã às 7 da noite')", sandbox);
+check('"amanhã às 7 da noite" vira 19:00 de amanhã', quandoNoite.getHours() === 19);
+say('me lembra de regar as plantas');
+check('lembrete sem horário é guardado e o DOTAR avisa que falta o quando',
+  (stored('lembretes') || []).some(x => x.texto.includes('regar as plantas') && !x.quando) &&
+  falas.some(f => f.includes('Guardei sem horário')));
+// Vencido dispara falando, com cartão Feito/Adiar
+const comVencido = [...(stored('lembretes') || []),
+  { texto: 'teste vencido', quando: new Date(Date.now() - 60000).toISOString(), feito: false, avisado: false, criado: null }];
+storage.set('dotar-lembretes', JSON.stringify(comVencido));
+vm.runInContext('verificaLembretes()', sandbox);
+check('lembrete vencido dispara falando e marca avisado',
+  falas.some(f => f === 'Lembrete, Pedro: teste vencido.') &&
+  (stored('lembretes') || []).find(x => x.texto === 'teste vencido').avisado === true &&
+  lastCard().innerHTML.includes('Adiar 10 min'));
+lastCard().querySelector('#lemAdia').onclick();
+const adiado = (stored('lembretes') || []).find(x => x.texto === 'teste vencido');
+check('adiar joga pra daqui a 10 minutos e rearma o aviso',
+  new Date(adiado.quando).getTime() > Date.now() + 9 * 60000 && adiado.avisado === false);
+// Vence de novo: "já fiz" por voz encerra
+const vencido2 = (stored('lembretes') || []).map(x =>
+  x.texto === 'teste vencido' ? { ...x, quando: new Date(Date.now() - 1000).toISOString() } : x);
+storage.set('dotar-lembretes', JSON.stringify(vencido2));
+vm.runInContext('verificaLembretes()', sandbox);
+say('já fiz');
+check('"já fiz" marca o lembrete avisado como feito',
+  (stored('lembretes') || []).find(x => x.texto === 'teste vencido').feito === true);
+say('cancela o lembrete de ligar pro banco');
+check('cancelar remove o lembrete em aberto',
+  !(stored('lembretes') || []).some(x => x.texto.includes('ligar pro banco')));
+say('meus lembretes');
+check('lista mostra lembretes com horário e o limite da página aberta',
+  lastCard().innerHTML.includes('pagar o boleto') &&
+  lastCard().innerHTML.includes('página aberta'));
+
+console.log('\n[identidade visual]');
+check('topo e título exibem "Dot AR" (não DOTAR)',
+  html.includes('<div class="logo">Dot AR</div>') &&
+  html.includes('<title>Dot AR — Casca Fase 1</title>') &&
+  !html.includes('<div class="logo">D O T A R</div>'));
+
+console.log('\n[ajuda]');
+say('ajuda');
+check('"ajuda" mostra os comandos agrupados (dia, e-mail, lembretes, apps, segurança)',
+  lastCard().innerHTML.includes('O que eu sei fazer') &&
+  lastCard().innerHTML.includes('Como tá meu dia?') &&
+  lastCard().innerHTML.includes('Resume meus e-mails') &&
+  lastCard().innerHTML.includes('Meus lembretes') &&
+  lastCard().innerHTML.includes('Quais aplicativos você tem?') &&
+  lastCard().innerHTML.includes('confirmação reforçada'));
+check('ajuda entra no log como nível livre',
+  (stored('log') || []).some(e => e.comando === 'ajuda' && e.nivel === 'livre' && e.resultado === 'ajuda exibida'));
+say('o que você sabe fazer');
+check('"o que você sabe fazer" também abre a ajuda',
+  lastCard().innerHTML.includes('O que eu sei fazer'));
 
 console.log(`\n${passed} passaram, ${failed} falharam`);
 process.exit(failed ? 1 : 0);

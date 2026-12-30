@@ -8,6 +8,8 @@ Contexto: projeto em desenvolvimento e futuro lançamento (TCC entra depois, qua
 
 O DOTAR é um sistema operacional 100% inteligente, baseado em intenção. Não há janelas, ícones nem área de trabalho: o usuário conversa por voz, diz o que quer, e só aparece o cartão, formulário, mapa ou documento necessário para aquela tarefa — que some quando a tarefa termina.
 
+**Nome, pronúncia e chamada por voz:** o nome do sistema é **DOTAR**, pronuncia-se **"Dot AR" (dót-ár)**, nunca "do-TÁR" (correção do Pedro, 30/12/2026). Ao falar com o sistema, a chamada é sempre **"Dot"** (dót) — decisão do Pedro, 30/12/2026: "Dot" sozinho acorda o sistema ("Pois não?") e "Dot, <comando>" executa direto. "Dot AR" e transcrições prováveis do reconhecimento ("dot ar", "dótar", "dotar", "dotá", "doutar") seguem aceitas como alternativas. A chamada só vale no começo da fala — "dot" no meio de uma frase não acorda. Quando o sistema se apresenta pelo nome completo, deve soar "Dot AR"; ao se referir à chamada, diz "Dot".
+
 ## 2. Público
 
 - Público geral e profissional, com foco em pessoas jovens e conectadas.
