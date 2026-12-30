@@ -45,6 +45,7 @@ canvas{width:min(340px,88vw);height:min(340px,88vw);margin-top:8px}
 <div class="state" id="state">Ouvindo você</div>
 <div class="greet" id="greet">Pode falar naturalmente, Pedro.</div>
 <div class="transcript" id="transcript"></div>
+<div id="voiceHint" style="font-size:12px;color:#62779e;letter-spacing:.08em;text-align:center;margin-top:4px">toque no núcleo para liberar o microfone</div>
 <div id="waiting"></div><div id="cards"></div>
 <div class="chips">
 <button class="chip" onclick="intent('como tá meu dia')">Como tá meu dia?</button>
@@ -265,16 +266,17 @@ intent=function(raw){const t=raw.toLowerCase();
 // ===== Log auditável + níveis de permissão (requisitos §6) =====
 // Livre: ler/resumir/buscar/rascunhar/lembrar — executa direto.
 // Confirmação: enviar, agendar, compartilhar — só com aprovação na tela.
-// Recusado: apagar, pagar, mudar segurança — nunca sem ordem explícita reforçada.
+// Confirmação reforçada (decisão do Pedro, 30/12/2026): apagar, pagar, transferir, pix, mudar senha —
+// mostra item a item, exige conferir a lista e confirmar de novo antes de executar.
 function logAction(nivel,comando,resultado){
  const log=store.get('log',[]);
  log.push({hora:new Date().toLocaleString('pt-BR'),nivel,comando,resultado});
  store.set('log',log.slice(-200));}
 function classify(t){
  if(/me lembra|lembrete/.test(t))return'livre'; // lembrar de pagar não é pagar
- if(/^(apaga|apagar|deleta|deletar|exclui|excluir|remove|remover)\b/.test(t))return'recusado';
- if(/^(paga|pagar|transfere|transferir|faz um pix|faz o pix)\b/.test(t))return'recusado';
- if(/muda.*senha|troca.*senha|desativa.*seguran/.test(t))return'recusado';
+ if(/^(apaga|apagar|deleta|deletar|exclui|excluir|remove|remover)\b/.test(t))return'reforçada';
+ if(/^(paga|pagar|transfere|transferir|faz um pix|faz o pix)\b/.test(t))return'reforçada';
+ if(/muda.*senha|troca.*senha|desativa.*seguran/.test(t))return'reforçada';
  if(/^agenda|^agendar|^responde|^envia|^enviar|^compartilha/.test(t))return'confirmação';
  return'livre';}
 function taskLog(){const log=store.get('log',[]);
@@ -282,20 +284,76 @@ function taskLog(){const log=store.get('log',[]);
  `<h3>Log de ações</h3>`+(log.length?log.slice(-15).reverse().map(e=>
   `<div class="row"><span>${esc(e.comando)}</span><span class="muted">${e.hora} · ${e.nivel} · ${esc(e.resultado)}</span></div>`).join('')
   :'<div class="row"><span class="muted">Nenhuma ação registrada ainda.</span></div>'))}
-function taskRecusado(raw,t){const tipo=/^(paga|pagar|transfere|transferir|faz)/.test(t)?'pagar ou transferir dinheiro':'apagar coisas suas';
- respond('Isso eu não faço sozinho, Pedro. '+tipo.charAt(0).toUpperCase()+tipo.slice(1)+' é ação irreversível: pelas regras que você definiu, só com ordem explícita reforçada e conferência item a item. Nada foi feito.',
- `<h3>Ação recusada</h3><div class="row"><span>${esc(raw)}</span><span class="muted">nível: recusado</span></div>
- <div class="row"><span class="muted">Se quiser mesmo, a gente confere item a item antes.</span></div>`)}
+function itensReforcados(t){
+ if(/senha|seguran/.test(t))return{titulo:'Mudar a senha',itens:[['Senha atual','será substituída'],['Dispositivos conectados','serão desconectados'],['Efeito','você precisará entrar de novo em tudo']]};
+ if(/^(paga|pagar)/.test(t))return{titulo:'Pagar',itens:[['Boleto de energia','R$ 187,42'],['Vencimento','sexta-feira'],['Sai da conta','conta principal'],['Efeito','pagamento não pode ser desfeito']]};
+ if(/pix|transfere|transferir/.test(t))return{titulo:'Transferir',itens:[['Destinatário','Ana Souza'],['Valor','R$ 250,00'],['Sai da conta','conta principal'],['Efeito','transferência não pode ser desfeita']]};
+ return{titulo:'Apagar',itens:[['12 promoções arquivadas','e-mail'],['3 rascunhos antigos','e-mail'],['Efeito','apagado não volta — confira item a item']]};}
+function taskReforcada(raw,t){const d=itensReforcados(t);
+ const lista=d.itens.map(i=>`<div class="row"><span>${esc(i[0])}</span><span class="muted">${esc(i[1])}</span></div>`).join('');
+ const c=card(`<h3>Confirmação reforçada — ${d.titulo}</h3>
+ <div class="row"><span>${esc(raw)}</span><span class="muted">nível: confirmação reforçada</span></div>${lista}
+ <div class="row"><span class="muted">Etapa 1 de 2: confira a lista acima, item a item.</span></div>
+ <div style="display:flex;gap:8px;margin-top:12px"><button class="chip" id="rfOk">Conferi a lista</button><button class="chip" id="rfNo">Cancelar</button></div>`);
+ respond('Atenção, Pedro: isso é irreversível. Confere a lista item a item antes de eu fazer qualquer coisa.');
+ c.querySelector('#rfNo').onclick=()=>{logAction('reforçada',raw,'cancelado na conferência da lista');c.remove();respond('Cancelado, Pedro. Nada foi feito.')};
+ c.querySelector('#rfOk').onclick=()=>{logAction('reforçada',raw,'lista conferida pelo usuário, aguardando confirmação final');
+  c.innerHTML=`<h3>Confirmação reforçada — ${d.titulo}</h3>${lista}
+  <div class="row"><span class="muted">Etapa 2 de 2: última chance. Confirmar executa de verdade.</span></div>
+  <div style="display:flex;gap:8px;margin-top:12px"><button class="chip" id="rfGo">Confirmar mesmo assim</button><button class="chip" id="rfNo2">Cancelar</button></div>`;
+  respond('Lista conferida. Se é isso mesmo, confirma de novo, Pedro.');
+  c.querySelector('#rfNo2').onclick=()=>{logAction('reforçada',raw,'cancelado na confirmação final');c.remove();respond('Cancelado na última etapa. Nada foi feito.')};
+  c.querySelector('#rfGo').onclick=()=>{logAction('reforçada',raw,'confirmado e executado (simulado)');
+   c.innerHTML=`<h3>Feito — ${d.titulo}</h3>${lista}<div class="row"><span>Executado com confirmação reforçada</span><span class="muted">registrado no log</span></div>`;
+   respond('Feito, Pedro. Ficou tudo registrado no log.')};};}
 const _intent3=intent;
 intent=function(raw){const t=raw.toLowerCase().trim();
  if(/mostra o log|ver o log|o que você fez|o que voce fez/.test(t)){
   transcript.textContent='"'+raw+'"';logAction('livre',raw,'log exibido');return thinkThen(taskLog)}
  const nivel=classify(t);
- if(nivel==='recusado'){transcript.textContent='"'+raw+'"';
-  logAction('recusado',raw,'recusado: exige ordem explícita reforçada');
-  return thinkThen(()=>taskRecusado(raw,t))}
+ if(nivel==='reforçada'){transcript.textContent='"'+raw+'"';
+  logAction('reforçada',raw,'aguardando conferência da lista');
+  return thinkThen(()=>taskReforcada(raw,t))}
  logAction(nivel,raw,nivel==='confirmação'?'aguardando confirmação do usuário':'executado');
  return _intent3(raw)};
+
+// ===== Voz de verdade: escuta contínua sem botão de microfone =====
+// O toque no núcleo só libera o microfone do navegador na primeira vez.
+// Ciclo: ouve -> pensa -> responde falando -> volta a ouvir sozinho.
+let voiceOn=false,rec=null,recActive=false,speakingNow=false;
+const voiceHint=document.getElementById('voiceHint');
+function setHint(t){if(voiceHint)voiceHint.textContent=t}
+function speak(t,onDone){try{const u=new SpeechSynthesisUtterance(t);u.lang='pt-BR';u.rate=1;
+ speakingNow=true;let done=false;const fim=()=>{if(done)return;done=true;speakingNow=false;if(onDone)onDone()};
+ u.onend=fim;u.onerror=fim;speechSynthesis.cancel();speechSynthesis.speak(u);
+ setTimeout(fim,Math.max(2600,t.length*95));}catch(e){speakingNow=false;if(onDone)onDone()}}
+function respond(say,html){setMode('speaking','Falando',.75);greet.textContent=say;if(html)card(html);
+ if(recActive&&rec){try{rec.stop()}catch(e){}} // não ouvir a própria voz
+ speak(say,()=>{setMode('listening','Ouvindo você',.45);
+  greet.textContent=voiceOn?'Pode falar, Pedro. Estou ouvindo.':'Pode falar naturalmente, Pedro.';
+  busy=false;if(voiceOn)setTimeout(listen,350)})}
+function listen(){if(!voiceOn||recActive||busy||speakingNow)return;
+ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!SR){voiceOn=false;setHint('este navegador não libera o microfone — digite o comando, funciona igual');
+  greet.textContent='Microfone não disponível aqui. Digita o comando que funciona igual.';return}
+ rec=new SR();rec.lang='pt-BR';rec.interimResults=true;rec.continuous=false;
+ setMode('listening','Ouvindo você',.6);greet.textContent='Pode falar, Pedro. Estou ouvindo.';
+ setHint('ouvindo… toque no núcleo para pausar a escuta');
+ rec.onstart=()=>{recActive=true};
+ rec.onresult=e=>{let t='';for(const res of e.results)t+=res[0].transcript;transcript.textContent='"'+t+'"';
+  if(e.results[e.results.length-1].isFinal&&t.trim()){recActive=false;try{rec.stop()}catch(err){}intent(t.trim())}};
+ rec.onerror=e=>{recActive=false;
+  if(e.error==='not-allowed'||e.error==='service-not-allowed'){voiceOn=false;
+   setHint('microfone bloqueado — libere nas permissões do navegador e toque no núcleo de novo');
+   greet.textContent='O navegador bloqueou o microfone, Pedro. Libera a permissão e toca no núcleo de novo.';return}
+  if(voiceOn&&!busy&&!speakingNow)setTimeout(listen,700)}; // sem fala/erro passageiro: volta a ouvir
+ rec.onend=()=>{recActive=false;if(voiceOn&&!busy&&!speakingNow)setTimeout(listen,500)};
+ try{rec.start()}catch(e){recActive=false;if(voiceOn)setTimeout(listen,900)}}
+document.getElementById('cv').addEventListener('click',()=>{
+ if(voiceOn){voiceOn=false;if(recActive&&rec){try{rec.stop()}catch(e){}}
+  setHint('escuta pausada — toque no núcleo para voltar a ouvir');
+  greet.textContent='Escuta pausada, Pedro.';setMode('listening','Pausado',.35);return}
+ voiceOn=true;setHint('liberando o microfone…');listen()});
 
 setMode('listening','Pronto pra ouvir',.45);
 </script></body></html>
