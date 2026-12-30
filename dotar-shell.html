@@ -46,6 +46,7 @@ canvas{width:min(340px,88vw);height:min(340px,88vw);margin-top:8px}
 <div class="greet" id="greet">Pode falar naturalmente, Pedro.</div>
 <div class="transcript" id="transcript"></div>
 <div id="voiceHint" style="font-size:12px;color:#62779e;letter-spacing:.08em;text-align:center;margin-top:4px">toque no núcleo para liberar o microfone</div>
+<div id="voiceName" style="font-size:11px;color:#45597d;letter-spacing:.08em;text-align:center;margin-top:2px"></div>
 <div id="waiting"></div><div id="cards"></div>
 <div class="chips">
 <button class="chip" onclick="intent('como tá meu dia')">Como tá meu dia?</button>
@@ -60,6 +61,11 @@ canvas{width:min(340px,88vw);height:min(340px,88vw);margin-top:8px}
 <button class="chip" onclick="intent('fecha meu dia')">Fecha meu dia</button>
 <button class="chip" onclick="intent('mostra o log')">Mostra o log</button>
 <button class="chip" onclick="intent('apaga meus e-mails')">Apaga meus e-mails</button>
+<button class="chip" onclick="intent('quais aplicativos você tem')">Quais aplicativos você tem?</button>
+<button class="chip" onclick="intent('abre o aplicativo lista de compras')">Abre a lista de compras</button>
+<button class="chip" onclick="intent('abre o WhatsApp')">Abre o WhatsApp</button>
+<button class="chip" onclick="intent('abre o Instagram')">Abre o Instagram</button>
+<button class="chip" onclick="intent('abre a loja')">Abre a loja</button>
 </div>
 <div class="bar"><input id="in" placeholder="Fale naturalmente — ou digite, se não puder falar…" onkeydown="if(event.key==='Enter')send()"></div>
 <script>
@@ -92,7 +98,7 @@ requestAnimationFrame(frame)}frame();
 function setMode(m,label,e){mode=m;targetEnergy=e;state.textContent=label;targetSpread=m==='thinking'?.34:m==='speaking'?1.22:1.12}
 const DATA={
 dia:{say:'Seu dia em um olhar, Pedro.',html:`<h3>Seu dia</h3><div class="row"><span>14:00 · Reunião com cliente</span><span class="muted">pauta pronta</span></div><div class="row"><span>3 e-mails precisam de resposta</span><span class="muted">2 urgentes</span></div><div class="row"><span>Contrato aguardando assinatura</span><span class="muted">Jardim Lusitano</span></div>`},
-emails:{say:'Separei o que importa. O resto eu arquivei.',html:`<h3>E-mails de hoje</h3><div class="row"><span><b>Cliente</b> — pediu proposta revisada</span><span class="muted">responder</span></div><div class="row"><span><b>Banco</b> — análise aprovada</span><span class="muted">boa notícia</span></div><div class="row"><span>12 promoções arquivadas</span><span class="muted">feito</span></div>`},
+emails:{say:'Separei o que importa. O resto eu arquivei.',html:`<h3>Seus e-mails</h3><div class="row"><span><b>Cliente</b> — pediu proposta revisada</span><span class="muted">responder</span></div><div class="row"><span><b>Banco</b> — análise aprovada</span><span class="muted">boa notícia</span></div><div class="row"><span>12 promoções arquivadas</span><span class="muted">feito</span></div>`},
 reuniao:{say:'Reunião preparada. Você só entra e conduz.',html:`<h3>Reunião das 14h</h3><div class="row"><span>Pauta</span><span class="muted">3 itens</span></div><div class="row"><span>Documentos</span><span class="muted">proposta + contrato</span></div><div class="row"><span>Última conversa</span><span class="muted">ele pediu desconto</span></div>`},
 fecha:{say:'Dia fechado. Amanhã já está organizado.',html:`<h3>Fechamento</h3><div class="row"><span>Concluído</span><span class="muted">6 tarefas</span></div><div class="row"><span>Pendente</span><span class="muted">1 resposta</span></div><div class="row"><span>Amanhã</span><span class="muted">visita às 9h</span></div>`}};
 function speak(t){try{const u=new SpeechSynthesisUtterance(t);u.lang='pt-BR';u.rate=1;speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){}}
@@ -112,9 +118,10 @@ const c=card(`<h3>${title}</h3><div class="app-body"></div>
 <div class="row" style="margin-top:10px"><span class="muted">Fala outro comando que eu guardo este app em espera.</span>
 <span><button class="chip" onclick="waitApp('${id}')">Deixar em espera</button> <button class="chip" onclick="closeApp('${id}')">Fechar</button></span></div>`);
 c.classList.add('app-card');APPS[id]={title,el:c};build(c.querySelector('.app-body'));focusApp(id)}
-function focusApp(id){for(const k in APPS)APPS[k].el.classList.toggle('active',k===id);renderWaiting()}
-function waitApp(id){APPS[id].el.classList.remove('active');renderWaiting()}
-function closeApp(id){APPS[id].el.remove();delete APPS[id];renderWaiting()}
+let appEmFoco=null;
+function focusApp(id){appEmFoco=id;for(const k in APPS)APPS[k].el.classList.toggle('active',k===id);renderWaiting()}
+function waitApp(id){APPS[id].el.classList.remove('active');if(appEmFoco===id)appEmFoco=null;renderWaiting()}
+function closeApp(id){APPS[id].el.remove();delete APPS[id];if(appEmFoco===id)appEmFoco=null;renderWaiting()}
 function renderWaiting(){const w=document.getElementById('waiting');const waiting=Object.keys(APPS).filter(k=>!APPS[k].el.classList.contains('active'));
 w.innerHTML=waiting.length?'<div class="wait-label">Em espera</div>'+waiting.map(k=>`<button class="wait-chip" onclick="focusApp('${k}')">${APPS[k].title}</button>`).join(''):''}
 function appBrowser(){openApp('browser','Navegador',body=>{
@@ -187,19 +194,22 @@ const TEST={
  emails:[{de:'Cliente Marcelo',assunto:'Pediu proposta revisada',acao:'responder'},{de:'Banco',assunto:'Análise de crédito aprovada',acao:'boa notícia'},{de:'Imobiliária parceira',assunto:'Nova tabela de preços',acao:'ler depois'}],
  docs:[{nome:'Contrato da casa — Jardim Lusitano',tipo:'Contrato',detalhe:'assinatura pendente, valor e prazos dentro'},{nome:'Proposta comercial — cliente Marcelo',tipo:'Proposta',detalhe:'versão revisada de ontem'},{nome:'Tabela de preços Gran Veneza',tipo:'Tabela',detalhe:'condições e parcelamento da entrada'},{nome:'Ata da reunião de segunda',tipo:'Ata',detalhe:'3 decisões registradas'}]
 };
-function esc(x){return x.replace(/</g,'&lt;')}
-function taskDia(){const ev=[...TEST.agenda,...store.get('eventos',[])];
+// Camada de dados: reais se window.DOTAR_DADOS existir (arquivo privado
+// dotar-dados-reais.js, nunca no GitHub público), senão dados de teste.
+const DADOS=(typeof window!=='undefined'&&window.DOTAR_DADOS)?window.DOTAR_DADOS:TEST;
+function esc(x){return String(x).replace(/</g,'&lt;')}
+function taskDia(){const ev=[...DADOS.agenda,...store.get('eventos',[])];
  const html=`<h3>Seu dia</h3>`+ev.map(e=>`<div class="row"><span>${e.hora} · ${esc(e.titulo)}</span><span class="muted">${esc(e.detalhe||'')}</span></div>`).join('')
- +`<div class="row"><span>${TEST.emails.filter(e=>e.acao==='responder').length} e-mail precisa de resposta</span><span class="muted">veja em "resume meus e-mails"</span></div>`
+ +`<div class="row"><span>${DADOS.emails.filter(e=>e.acao==='responder').length} e-mail precisa de resposta</span><span class="muted">veja em "resume meus e-mails"</span></div>`
  +`<div class="row"><span>Lembretes guardados</span><span class="muted">${store.get('lembretes',[]).length}</span></div>`;
- respond('Seu dia em um olhar, Pedro: '+ev.length+' compromissos e '+TEST.emails.length+' e-mails importantes.',html)}
-function taskEmails(){const html=`<h3>E-mails de hoje</h3>`+TEST.emails.map(e=>`<div class="row"><span><b>${e.de}</b> — ${e.assunto}</span><span class="muted">${e.acao}</span></div>`).join('')
+ respond('Seu dia em um olhar, Pedro: '+ev.length+' compromissos e '+DADOS.emails.length+' e-mails importantes.',html)}
+function taskEmails(){const html=`<h3>Seus e-mails</h3>`+DADOS.emails.map(e=>`<div class="row"><span><b>${esc(e.de)}</b> — ${esc(e.assunto)}</span><span class="muted">${e.acao}${e.data?' · '+e.data.slice(8,10)+'/'+e.data.slice(5,7):''}</span></div>`).join('')
  +`<div class="row"><span>12 promoções arquivadas</span><span class="muted">feito</span></div>`;
  respond('Separei o que importa: um e-mail precisa de resposta, o resto está sob controle.',html)}
-function taskDoc(q){const found=TEST.docs.filter(d=>(d.nome+' '+d.tipo).toLowerCase().includes(q)||q.split(' ').some(w=>w.length>3&&d.nome.toLowerCase().includes(w)));
- const list=found.length?found:TEST.docs;
+function taskDoc(q){const found=DADOS.docs.filter(d=>(d.nome+' '+d.tipo).toLowerCase().includes(q)||q.split(' ').some(w=>w.length>3&&d.nome.toLowerCase().includes(w)));
+ const list=found.length?found:DADOS.docs;
  respond(found.length?'Achei pra você, Pedro.':'Não achei esse nome exato — aqui estão seus documentos recentes.',
- `<h3>Documentos</h3>`+list.map(d=>`<div class="row"><span><b>${d.nome}</b></span><span class="muted">${d.detalhe}</span></div>`).join(''))}
+ `<h3>Documentos</h3>`+list.map(d=>`<div class="row"><span><b>${esc(d.nome)}</b></span><span class="muted">${esc(d.tipo)} · ${esc(d.detalhe)}</span></div>`).join(''))}
 let pendingEvent=null;
 function taskAgenda(raw,t){const m=t.match(/agenda(?:r)? (.+?)(?: amanhã| hoje)?(?: às| as| ás)?\s*(\d{1,2})(?:h|:(\d{2}))?/);
  const titulo=m?m[1].trim():'compromisso';const hora=m?(m[2].padStart(2,'0')+':'+(m[3]||'00')):'09:00';
@@ -250,7 +260,7 @@ function taskPrepara(){respond('Reunião preparada. Você só entra e conduz, Pe
 function taskFecha(){const ev=store.get('eventos',[]);const l=store.get('lembretes',[]);
  respond('Dia fechado, Pedro. Amanhã já está organizado.',
  `<h3>Fechamento do dia</h3>
- <div class="row"><span>Compromissos de hoje</span><span class="muted">${TEST.agenda.length+ev.length}</span></div>
+ <div class="row"><span>Compromissos de hoje</span><span class="muted">${DADOS.agenda.length+ev.length}</span></div>
  <div class="row"><span>E-mails que pediam resposta</span><span class="muted">1</span></div>
  <div class="row"><span>Lembretes em aberto</span><span class="muted">${l.length}</span></div>
  <div class="row"><span>Amanhã</span><span class="muted">primeiro compromisso às 09:00</span></div>`)}
@@ -274,10 +284,14 @@ function logAction(nivel,comando,resultado){
  store.set('log',log.slice(-200));}
 function classify(t){
  if(/me lembra|lembrete/.test(t))return'livre'; // lembrar de pagar não é pagar
+ if(/^(instala|instalar|desinstala|desinstalar|baixa|baixar)\b/.test(t))return'confirmação'; // instalar/desinstalar: aprovar permissões antes
+ if(/^(remove|remover) (?:o |a )?(?:aplicativo|app)\b/.test(t))return'confirmação';
  if(/^(apaga|apagar|deleta|deletar|exclui|excluir|remove|remover)\b/.test(t))return'reforçada';
  if(/^(paga|pagar|transfere|transferir|faz um pix|faz o pix)\b/.test(t))return'reforçada';
  if(/muda.*senha|troca.*senha|desativa.*seguran/.test(t))return'reforçada';
  if(/^agenda|^agendar|^responde|^envia|^enviar|^compartilha/.test(t))return'confirmação';
+ if(/whatsapp/.test(t)&&/^(manda|envia|prepara)/.test(t))return'confirmação'; // preparar mensagem: envio sempre manual
+ if(/legenda|instagram/.test(t)&&/^(prepara|posta|postar|publica|publicar)/.test(t))return'confirmação'; // preparar legenda: postar é sempre manual
  return'livre';}
 function taskLog(){const log=store.get('log',[]);
  respond(log.length?'Aqui está tudo que eu fiz, Pedro — '+log.length+' registros.':'Ainda não fiz nada nesta sessão, Pedro.',
@@ -323,10 +337,53 @@ intent=function(raw){const t=raw.toLowerCase().trim();
 let voiceOn=false,rec=null,recActive=false,speakingNow=false;
 const voiceHint=document.getElementById('voiceHint');
 function setHint(t){if(voiceHint)voiceHint.textContent=t}
-function speak(t,onDone){try{const u=new SpeechSynthesisUtterance(t);u.lang='pt-BR';u.rate=1;
- speakingNow=true;let done=false;const fim=()=>{if(done)return;done=true;speakingNow=false;if(onDone)onDone()};
- u.onend=fim;u.onerror=fim;speechSynthesis.cancel();speechSynthesis.speak(u);
- setTimeout(fim,Math.max(2600,t.length*95));}catch(e){speakingNow=false;if(onDone)onDone()}}
+// Voz mais natural possível com o que o aparelho oferece: escolhe sozinho a
+// melhor voz pt-BR instalada (Natural/Neural e vozes online primeiro),
+// lembra a escolha do Pedro e fala sentença por sentença, com pausa entre
+// elas, em ritmo de conversa. Comandos: "mostra as vozes", "troca a voz",
+// "voz 1", "voz 2"…
+function vozScore(v){const n=(v.name||'').toLowerCase();let s=0;
+ if(/^pt[-_]br/i.test(v.lang||''))s+=100;else if(/^pt/i.test(v.lang||''))s+=40;else return -1;
+ if(/natural|neural/.test(n))s+=80;
+ if(/francisca|antonio|antônio|luciana/.test(n))s+=50;
+ if(/google/.test(n))s+=35;
+ if(/microsoft/.test(n))s+=20;
+ if(/online/.test(n))s+=25;
+ if(v.localService===false)s+=10; // voz online costuma ser a neural
+ if(/espeak|festival|pico|compact/.test(n))s-=60;
+ return s}
+function vozesPtBr(){try{
+ return (speechSynthesis.getVoices?speechSynthesis.getVoices():[])
+  .map(v=>({v,s:vozScore(v)})).filter(x=>x.s>=0)
+  .sort((a,b)=>b.s-a.s).map(x=>x.v)}catch(e){return[]}}
+let vozAtual=null;
+function mostraNomeVoz(){const el=document.getElementById('voiceName');
+ if(el)el.textContent=vozAtual?'voz: '+vozAtual.name+' · diga "troca a voz"':''}
+function escolheVoz(){const lista=vozesPtBr();if(!lista.length){vozAtual=null;mostraNomeVoz();return null}
+ const salva=store.get('voz',null);
+ vozAtual=lista.find(v=>v.name===salva)||lista[0];
+ mostraNomeVoz();return vozAtual}
+try{if(speechSynthesis.addEventListener)speechSynthesis.addEventListener('voiceschanged',escolheVoz)}catch(e){}
+escolheVoz();
+function speak(t,onDone){try{
+ if(!vozAtual)escolheVoz();
+ const sentencas=(String(t).match(/[^.!?…]+[.!?…]+["')\]]*\s*|[^.!?…]+$/g)||[t])
+  .map(s=>s.trim()).filter(Boolean);
+ speakingNow=true;let done=false;
+ const fim=()=>{if(done)return;done=true;speakingNow=false;if(onDone)onDone()};
+ speechSynthesis.cancel();
+ let i=0;
+ const falaProxima=()=>{if(done)return;
+  if(i>=sentencas.length)return fim();
+  const u=new SpeechSynthesisUtterance(sentencas[i++]);
+  u.lang='pt-BR';u.rate=1;u.pitch=1;
+  if(vozAtual)u.voice=vozAtual;
+  u.onend=()=>setTimeout(falaProxima,180); // pausa natural entre sentenças
+  u.onerror=()=>setTimeout(falaProxima,60);
+  speechSynthesis.speak(u)};
+ falaProxima();
+ setTimeout(fim,Math.max(3000,t.length*110+sentencas.length*400));
+ }catch(e){speakingNow=false;if(onDone)onDone()}}
 function respond(say,html){setMode('speaking','Falando',.75);greet.textContent=say;if(html)card(html);
  if(recActive&&rec){try{rec.stop()}catch(e){}} // não ouvir a própria voz
  speak(say,()=>{setMode('listening','Ouvindo você',.45);
@@ -354,6 +411,532 @@ document.getElementById('cv').addEventListener('click',()=>{
   setHint('escuta pausada — toque no núcleo para voltar a ouvir');
   greet.textContent='Escuta pausada, Pedro.';setMode('listening','Pausado',.35);return}
  voiceOn=true;setHint('liberando o microfone…');listen()});
+
+// ===== Modo teste: validação com profissionais reais (requisitos §7) =====
+// Roteiro guiado das 10 tarefas: mede tempo por tarefa, tentativas que não
+// acertaram a tarefa, conclusão (x/10) e satisfação SUS (10 perguntas, 1-5).
+// Resultado salvo em localStorage ('testes') e exibido em JSON para copiar.
+// Comandos: "começar teste", "pular tarefa", "cancelar teste", "resultado do teste".
+const TESTE_TAREFAS=[
+ {nome:'Como tá meu dia',instrucao:'Descubra como está o dia de hoje.',esperado:/meu dia/},
+ {nome:'Agendar reunião',instrucao:'Agende uma reunião com a Ana amanhã às 10h e confirme na tela.',esperado:/^agenda|^agendar/},
+ {nome:'Resumir e-mails',instrucao:'Peça um resumo dos e-mails.',esperado:/resume.*mail|meus e-?mails/},
+ {nome:'Rascunhar resposta',instrucao:'Responda ao e-mail do Marcelo dizendo que aceita e manda a proposta sexta. Confira o rascunho e aprove o envio.',esperado:/^responde/},
+ {nome:'Achar documento',instrucao:'Encontre o contrato da casa.',esperado:/acha|encontra|procura/},
+ {nome:'Resumir documento',instrucao:'Peça um resumo do contrato da casa.',esperado:/resume (o|a|esse|essa)/},
+ {nome:'Anotações viram ata',instrucao:'Transforme as anotações em ata.',esperado:/ata|anotações em|anotacoes em/},
+ {nome:'Lembretes',instrucao:'Crie um lembrete de pagar o boleto na sexta.',esperado:/me lembra/},
+ {nome:'Preparar reunião',instrucao:'Peça a preparação da reunião das 14h.',esperado:/prepara.*reuni/},
+ {nome:'Fechar o dia',instrucao:'Feche o dia.',esperado:/fecha meu dia|fechar o dia/}];
+const SUS_PERGUNTAS=[
+ 'Acho que usaria o DOTAR com frequência.',
+ 'Achei o DOTAR desnecessariamente complexo.',
+ 'Achei o DOTAR fácil de usar.',
+ 'Precisaria de ajuda de alguém para usar o DOTAR.',
+ 'As funções do DOTAR estão bem integradas.',
+ 'Há muita inconsistência no DOTAR.',
+ 'A maioria das pessoas aprenderia a usar o DOTAR rápido.',
+ 'Achei o DOTAR muito complicado de usar.',
+ 'Me senti confiante usando o DOTAR.',
+ 'Precisei aprender muitas coisas antes de começar.'];
+let testeAtual=null;
+function testePrompt(){
+ const i=testeAtual.indice,t=TESTE_TAREFAS[i];
+ testeAtual.inicio=Date.now();
+ card(`<h3>Teste — tarefa ${i+1} de 10: ${t.nome}</h3>
+ <div class="row"><span>${esc(t.instrucao)}</span></div>
+ <div class="row"><span class="muted">Fale ou digite o comando. Diga "pular tarefa" se travar, "cancelar teste" para sair.</span></div>`);}
+function testeAvanca(concluiu,segundos){
+ const t=TESTE_TAREFAS[testeAtual.indice];
+ testeAtual.resultados.push({tarefa:t.nome,concluiu,segundos:Math.round(segundos*10)/10,tentativas:testeAtual.tentativas});
+ testeAtual.indice++;testeAtual.tentativas=0;
+ if(testeAtual.indice<TESTE_TAREFAS.length)setTimeout(testePrompt,1800);
+ else setTimeout(testeSus,1800);}
+function testeSus(){
+ testeAtual.sus=[];testeAtual.susIndice=0;
+ const c=card('');
+ const desenha=()=>{
+  if(testeAtual.susIndice>=SUS_PERGUNTAS.length)return testeFim(c);
+  const i=testeAtual.susIndice;
+  c.innerHTML=`<h3>Teste — satisfação ${i+1} de 10</h3>
+  <div class="row"><span>${esc(SUS_PERGUNTAS[i])}</span></div>
+  <div class="row"><span class="muted">1 = discordo totalmente · 5 = concordo totalmente</span></div>
+  <div style="display:flex;gap:8px;margin-top:12px">`+
+  [1,2,3,4,5].map(n=>`<button class="chip" id="sus${n}">${n}</button>`).join('')+'</div>';
+  [1,2,3,4,5].forEach(n=>{c.querySelector('#sus'+n).onclick=()=>{
+   testeAtual.sus.push(n);testeAtual.susIndice++;desenha()}})};
+ desenha();}
+function testeFim(c){
+ const soma=testeAtual.sus.reduce((s,v,i)=>s+(i%2===0?v-1:5-v),0);
+ const sus=soma*2.5;
+ const concluidas=testeAtual.resultados.filter(r=>r.concluiu).length;
+ const tempoTotal=Math.round(testeAtual.resultados.reduce((s,r)=>s+r.segundos,0)*10)/10;
+ const erros=testeAtual.resultados.reduce((s,r)=>s+Math.max(0,r.tentativas-1),0);
+ const registro={data:new Date().toLocaleString('pt-BR'),concluidas,tempoTotalSegundos:tempoTotal,
+  tentativasExtras:erros,sus,tarefas:testeAtual.resultados};
+ const historico=store.get('testes',[]);historico.push(registro);store.set('testes',historico);
+ logAction('livre','modo teste','concluído: '+concluidas+'/10, SUS '+sus);
+ testeAtual=null;
+ c.innerHTML=`<h3>Teste concluído</h3>
+ <div class="row"><span>Tarefas concluídas</span><span class="muted">${concluidas} de 10</span></div>
+ <div class="row"><span>Tempo total nas tarefas</span><span class="muted">${tempoTotal}s</span></div>
+ <div class="row"><span>Tentativas extras (erros)</span><span class="muted">${erros}</span></div>
+ <div class="row"><span>Satisfação (SUS, 0–100)</span><span class="muted">${sus}</span></div>`+
+ registro.tarefas.map(r=>`<div class="row"><span>${esc(r.tarefa)}</span><span class="muted">${r.concluiu?r.segundos+'s':'pulada'} · ${r.tentativas} tentativa(s)</span></div>`).join('')+
+ `<div class="row"><span class="muted" style="white-space:pre-wrap;word-break:break-all">${esc(JSON.stringify(registro))}</span></div>`;
+ respond('Teste concluído, Pedro. '+concluidas+' de 10 tarefas, satisfação SUS '+sus+'. Resultado salvo e no cartão para copiar.');}
+function testeUltimo(){
+ const h=store.get('testes',[]);
+ if(!h.length)return respond('Nenhum teste feito ainda, Pedro. Diga "começar teste".');
+ const r=h[h.length-1];
+ respond('Último teste: '+r.concluidas+' de 10 tarefas, SUS '+r.sus+'.',
+ `<h3>Último teste — ${esc(r.data)}</h3>
+ <div class="row"><span>Tarefas concluídas</span><span class="muted">${r.concluidas} de 10</span></div>
+ <div class="row"><span>Tempo total</span><span class="muted">${r.tempoTotalSegundos}s</span></div>
+ <div class="row"><span>Satisfação (SUS)</span><span class="muted">${r.sus}</span></div>
+ <div class="row"><span class="muted" style="white-space:pre-wrap;word-break:break-all">${esc(JSON.stringify(r))}</span></div>`);}
+const _intentTeste=intent;
+intent=function(raw){const t=raw.toLowerCase().trim();
+ if(/^(começar|comecar|iniciar) (o )?teste/.test(t)){
+  transcript.textContent='"'+raw+'"';
+  testeAtual={indice:0,tentativas:0,resultados:[],inicio:Date.now()};
+  logAction('livre',raw,'modo teste iniciado');
+  respond('Teste iniciado. São 10 tarefas, uma de cada vez, no seu ritmo.');
+  setTimeout(testePrompt,1800);return}
+ if(/resultado do teste|último teste|ultimo teste/.test(t)){
+  transcript.textContent='"'+raw+'"';return thinkThen(testeUltimo)}
+ if(testeAtual&&testeAtual.indice<TESTE_TAREFAS.length){
+  if(/cancelar teste/.test(t)){testeAtual=null;
+   logAction('livre',raw,'modo teste cancelado');
+   return respond('Teste cancelado, Pedro. Nada foi salvo.')}
+  if(/pular tarefa/.test(t)){testeAtual.tentativas++;
+   logAction('livre',raw,'tarefa pulada no teste');
+   testeAvanca(false,(Date.now()-testeAtual.inicio)/1000);
+   return respond('Tudo bem, próxima tarefa.')}
+  testeAtual.tentativas++;
+  if(TESTE_TAREFAS[testeAtual.indice].esperado.test(t))
+   testeAvanca(true,(Date.now()-testeAtual.inicio)/1000);}
+ return _intentTeste(raw)};
+
+// Comandos de voz da própria voz: listar, trocar e escolher pelo número.
+const NUMEROS_VOZ={um:1,dois:2,duas:2,três:3,tres:3,quatro:4,cinco:5,seis:6,sete:7,oito:8,nove:9,dez:10};
+function listaVozesHtml(lista){return `<h3>Vozes em português neste aparelho</h3>`+
+ lista.map((v,i)=>`<div class="row"><span>${i+1}. ${esc(v.name)}</span><span class="muted">${vozAtual&&v.name===vozAtual.name?'em uso':'diga "voz '+(i+1)+'"'}</span></div>`).join('')+
+ `<div class="row"><span class="muted">A qualidade depende das vozes instaladas no aparelho. Vozes com "Natural" ou "Neural" no nome são as mais humanas.</span></div>`}
+function usaVoz(v){vozAtual=v;store.set('voz',v.name);mostraNomeVoz();
+ logAction('livre','troca de voz','voz em uso: '+v.name);
+ respond('Pronto, Pedro. Agora estou falando com esta voz. Se não gostar, é só dizer: troca a voz.',
+  listaVozesHtml(vozesPtBr()))}
+const _intentVoz=intent;
+intent=function(raw){const t=raw.toLowerCase().trim();
+ const m=t.match(/^voz (\d+|um|dois|duas|três|tres|quatro|cinco|seis|sete|oito|nove|dez)$/);
+ if(m||/mostra as vozes|quais vozes|lista.*vozes|troca a voz|muda a voz|outra voz/.test(t)){
+  transcript.textContent='"'+raw+'"';
+  const lista=vozesPtBr();
+  if(!lista.length)return thinkThen(()=>respond('Este aparelho não mostrou nenhuma voz em português, Pedro.'));
+  if(m){const n=parseInt(m[1],10)||NUMEROS_VOZ[m[1]];
+   if(n>=1&&n<=lista.length)return thinkThen(()=>usaVoz(lista[n-1]));
+   return thinkThen(()=>respond('Só tenho '+lista.length+' voz(es) em português aqui, Pedro.',listaVozesHtml(lista)))}
+  if(/troca a voz|muda a voz|outra voz/.test(t)){
+   const i=vozAtual?lista.findIndex(v=>v.name===vozAtual.name):-1;
+   return thinkThen(()=>usaVoz(lista[(i+1)%lista.length]))}
+  logAction('livre',raw,'vozes listadas');
+  return thinkThen(()=>respond('Tenho '+lista.length+' voz(es) em português neste aparelho. Fala o número que eu troco.',listaVozesHtml(lista)))}
+ return _intentVoz(raw)};
+
+
+// ===== Sistema de aplicativos DOTAR =====
+// Linguagem dos apps: módulos web (HTML/CSS/JS), a mesma da casca — roda no
+// celular e no PC, sem instalar nada. Cada app entra no sistema com um
+// MANIFESTO (nome, ícone, comandos de voz, permissões) + uma função abrir().
+// Um app em foco; os outros saem da tela e esperam, com o estado guardado.
+// SDK completo e como criar um app: dotar-apps.md
+function appNotas(){openApp('notas','Bloco de notas',body=>{
+ const desenha=()=>{const n=store.get('notas',[]);
+  body.innerHTML=`<div style="display:flex;gap:8px;margin-bottom:10px">
+  <input id="notaTxt" placeholder="Escreva ou diga: anota ..." style="flex:1;background:#0b1120;border:1px solid #26365a;border-radius:12px;color:#fff;padding:11px 14px;font-size:15px;outline:0">
+  <button class="chip" id="notaBtn">Guardar</button></div>`+
+  (n.length?n.slice().reverse().map(x=>`<div class="row"><span>${esc(x)}</span></div>`).join('')
+   :'<div class="row"><span class="muted">Nenhuma nota ainda. Diga: anota comprar leite.</span></div>');
+  body.querySelector('#notaBtn').onclick=()=>{const v=body.querySelector('#notaTxt').value;
+   if(v&&v.trim()){const l=store.get('notas',[]);l.push(v.trim());store.set('notas',l);desenha()}}};
+ desenha()})}
+function appCompras(){openApp('compras','Lista de compras',body=>{
+ const desenha=()=>{const l=store.get('compras',[]);
+  body.innerHTML=`<div style="display:flex;gap:8px;margin-bottom:10px">
+  <input id="compraTxt" placeholder="Item novo — ou diga: adiciona leite na lista" style="flex:1;background:#0b1120;border:1px solid #26365a;border-radius:12px;color:#fff;padding:11px 14px;font-size:15px;outline:0">
+  <button class="chip" id="compraBtn">Adicionar</button></div>`+
+  (l.length?l.map((x,i)=>`<div class="row"><span>${esc(x)}</span><button class="chip" data-i="${i}">Já peguei</button></div>`).join('')
+   :'<div class="row"><span class="muted">Lista vazia. Diga: adiciona leite na lista de compras.</span></div>');
+  body.querySelector('#compraBtn').onclick=()=>{const v=body.querySelector('#compraTxt').value;
+   if(v&&v.trim()){const a=store.get('compras',[]);a.push(v.trim());store.set('compras',a);desenha()}};
+  body.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{
+   const a=store.get('compras',[]);a.splice(+b.dataset.i,1);store.set('compras',a);desenha()})};
+ desenha()})}
+// WhatsApp (teste): o DOTAR NÃO tem acesso ao WhatsApp pessoal do Pedro —
+// não lê conversas, não envia nada sozinho, nunca pede número/senha/código.
+// O que ele faz: abre o WhatsApp Web e prepara a mensagem ditada como link
+// wa.me pronto, para o Pedro conferir, escolher o contato e enviar ele mesmo.
+// Integração de verdade (ler/responder) exigiria a WhatsApp Business API com
+// número próprio do negócio — etapa futura, registrada em dotar-apps.md.
+function linkWhatsApp(texto){return 'https://wa.me/?text='+encodeURIComponent(texto)}
+function appWhatsApp(){openApp('whatsapp','WhatsApp',body=>{
+ body.innerHTML=`<div class="row"><span>Eu não leio suas conversas e não envio nada sozinho, Pedro. Preparo a mensagem e você confere e envia.</span></div>
+ <div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0">
+ <a class="chip" style="text-decoration:none" target="_blank" rel="noopener" href="https://web.whatsapp.com">Abrir WhatsApp Web</a>
+ <a class="chip" style="text-decoration:none" target="_blank" rel="noopener" href="https://wa.me/">Abrir wa.me</a></div>
+ <div style="display:flex;gap:8px;margin-bottom:10px">
+ <input id="waTxt" placeholder="Ou diga: manda WhatsApp dizendo que chego às 18h" style="flex:1;background:#0b1120;border:1px solid #26365a;border-radius:12px;color:#fff;padding:11px 14px;font-size:15px;outline:0">
+ <button class="chip" id="waBtn">Preparar</button></div>
+ <div id="waOut"></div>
+ <div class="row"><span class="muted">Integração de verdade, com leitura e resposta automáticas, só com a WhatsApp Business API e um número próprio — isso é etapa futura do produto.</span></div>`;
+ body.querySelector('#waBtn').onclick=()=>{
+  const v=(body.querySelector('#waTxt').value||'').trim();
+  if(!v){respond('Dita ou escreve a mensagem primeiro, Pedro.');return}
+  logAction('confirmação','preparar mensagem no WhatsApp','link pronto, aguardando o Pedro conferir e enviar');
+  body.querySelector('#waOut').innerHTML=
+   `<div class="row"><span>${esc(v)}</span></div>
+    <div style="display:flex;gap:8px;margin:10px 0">
+    <a class="chip" id="waLink" style="text-decoration:none" target="_blank" rel="noopener" href="${linkWhatsApp(v)}">Abrir no WhatsApp pra conferir e enviar</a></div>
+    <div class="row"><span class="muted">Você escolhe o contato e aperta enviar — eu nunca envio por você.</span></div>`;
+  respond('Mensagem preparada, Pedro. Confere e envia você mesmo.')}})}
+function preparaWhatsApp(raw,texto,para){
+ const c=card(`<h3>WhatsApp — mensagem preparada</h3>
+ ${para?`<div class="row"><span>Para</span><span class="muted">${esc(para)} — você escolhe o contato ao abrir</span></div>`:''}
+ <div class="row"><span style="white-space:pre-line">${esc(texto)}</span></div>
+ <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
+ <a class="chip" id="waLink" style="text-decoration:none" target="_blank" rel="noopener" href="${linkWhatsApp(texto)}">Abrir no WhatsApp pra conferir e enviar</a>
+ <button class="chip" id="waNo">Descartar</button></div>
+ <div class="row"><span class="muted">Nada foi enviado. O envio é sempre seu, depois de conferir.</span></div>`);
+ respond('Mensagem preparada, Pedro. Confere o texto e, se estiver certo, abre no WhatsApp e envia você mesmo.');
+ c.querySelector('#waLink').onclick=()=>logAction('confirmação',raw,'link aberto pelo Pedro para conferir e enviar');
+ c.querySelector('#waNo').onclick=()=>{c.remove();
+  logAction('confirmação',raw,'mensagem descartada pelo Pedro, nada enviado');
+  respond('Descartado, Pedro. Nada foi enviado.')};}
+// Instagram (teste): a casca NÃO lê DMs nem posta sozinha, e nunca pede
+// senha/código. Aqui o app abre o Instagram/perfil em nova aba e prepara a
+// legenda ditada pronta para copiar — postar continua sendo do Pedro.
+// O perfil é configurável ("meu Instagram é arroba seu-usuario") e fica
+// guardado no aparelho; na versão pessoal ele pode vir da camada privada
+// de dados (DOTAR_DADOS.perfilInstagram) — nunca fixo no código público.
+function perfilInstagram(){const d=(typeof window!=='undefined'&&window.DOTAR_DADOS&&window.DOTAR_DADOS.perfilInstagram)||store.get('perfilInstagram','');return String(d||'').replace(/^@/,'').trim()}
+function linkPerfilInstagram(){const p=perfilInstagram();return p?'https://www.instagram.com/'+encodeURIComponent(p)+'/':'https://www.instagram.com/'}
+function appInstagram(){openApp('instagram','Instagram',body=>{
+ const perfil=perfilInstagram();
+ body.innerHTML=`<div class="row"><span>Eu não leio suas DMs e não posto nada sozinho, Pedro. Aqui eu abro o Instagram e preparo legenda pra você copiar e postar.</span></div>
+ <div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0">
+ <a class="chip" style="text-decoration:none" target="_blank" rel="noopener" href="https://www.instagram.com/">Abrir Instagram</a>
+ ${perfil?`<a class="chip" style="text-decoration:none" target="_blank" rel="noopener" href="${linkPerfilInstagram()}">Abrir meu perfil @${esc(perfil)}</a>`:'<span class="muted">Diga "meu Instagram é arroba seu-usuario" pra eu guardar seu perfil aqui.</span>'}</div>
+ <div style="display:flex;gap:8px;margin-bottom:10px">
+ <input id="igTxt" placeholder="Ou diga: prepara legenda casa nova no Jardim Lusitano" style="flex:1;background:#0b1120;border:1px solid #26365a;border-radius:12px;color:#fff;padding:11px 14px;font-size:15px;outline:0">
+ <button class="chip" id="igBtn">Preparar legenda</button></div>
+ <div id="igOut"></div>
+ <div class="row"><span class="muted">Postar continua exigindo sua confirmação — eu deixo a legenda pronta, você cola e publica.</span></div>`;
+ body.querySelector('#igBtn').onclick=()=>{
+  const v=(body.querySelector('#igTxt').value||'').trim();
+  if(!v){respond('Dita ou escreve a legenda primeiro, Pedro.');return}
+  mostraLegenda(body.querySelector('#igOut'),v);
+  respond('Legenda pronta, Pedro. Copia e posta você mesmo.')}})}
+function mostraLegenda(alvo,texto){
+ logAction('confirmação','preparar legenda do Instagram','legenda pronta, aguardando o Pedro copiar e postar');
+ alvo.innerHTML=
+  `<div class="row"><span style="white-space:pre-line">${esc(texto)}</span></div>
+   <textarea id="igLegenda" readonly style="width:100%;box-sizing:border-box;background:#0b1120;border:1px solid #26365a;border-radius:12px;color:#fff;padding:11px 14px;font-size:15px;outline:0;min-height:64px">${esc(texto)}</textarea>
+   <div style="display:flex;gap:8px;margin:10px 0;flex-wrap:wrap">
+   <button class="chip" id="igCopiar">Copiar legenda</button>
+   <a class="chip" style="text-decoration:none" target="_blank" rel="noopener" href="${linkPerfilInstagram()}">Abrir meu Instagram pra postar</a></div>
+   <div class="row"><span class="muted">Nada foi postado. Você cola a legenda e publica — postar é sempre seu.</span></div>`;
+ alvo.querySelector('#igCopiar').onclick=()=>{
+  const ta=alvo.querySelector('#igLegenda');ta.select();
+  const feito=()=>respond('Legenda copiada, Pedro. É só colar no Instagram.');
+  if(navigator.clipboard&&navigator.clipboard.writeText)
+   navigator.clipboard.writeText(texto).then(feito,()=>{try{document.execCommand('copy')}catch(e){}feito()});
+  else{try{document.execCommand('copy')}catch(e){}feito()}}}
+function preparaLegenda(raw,texto){
+ const c=card(`<h3>Instagram — legenda preparada</h3><div id="igOut"></div>`);
+ mostraLegenda(c.querySelector('#igOut'),texto);
+ respond('Legenda pronta, Pedro. Copia, confere e posta você mesmo.');}
+// Registro de apps: manifesto + função. App novo = uma entrada aqui.
+const REGISTRO_APPS=[
+ {id:'browser',nome:'Navegador',icone:'🌐',descricao:'Abre sites dentro do DOTAR.',
+  comandos:['abre o navegador'],permissoes:['livre: abrir páginas'],abrir:appBrowser},
+ {id:'calc',nome:'Calculadora',icone:'🧮',descricao:'Contas na tela ou por voz.',
+  comandos:['abre a calculadora','quanto é 12 x 8'],permissoes:['livre: calcular'],abrir:appCalc},
+ {id:'timer',nome:'Cronômetro',icone:'⏱️',descricao:'Conta o tempo na tela.',
+  comandos:['abre o cronômetro'],permissoes:['livre: cronometrar'],abrir:appTimer},
+ {id:'notas',nome:'Bloco de notas',icone:'📝',descricao:'Notas guardadas por voz ou toque.',
+  comandos:['abre o bloco de notas','anota comprar leite'],permissoes:['livre: guardar e ler notas'],abrir:appNotas},
+ {id:'compras',nome:'Lista de compras',icone:'🛒',descricao:'Lista de compras por voz, item a item.',
+  comandos:['abre a lista de compras','adiciona leite na lista de compras','tira leite da lista'],
+  permissoes:['livre: guardar e ler a lista'],abrir:appCompras},
+ {id:'whatsapp',nome:'WhatsApp',icone:'💬',
+  descricao:'Abre o WhatsApp Web e prepara mensagem ditada pra você conferir e enviar. Não lê suas conversas nem envia sozinho.',
+  comandos:['abre o WhatsApp','manda WhatsApp dizendo que chego às 18h','prepara mensagem no WhatsApp dizendo que já saí'],
+  permissoes:['livre: abrir','confirmação: preparar mensagem — o envio é sempre manual, feito por você'],
+  abrir:appWhatsApp},
+ {id:'instagram',nome:'Instagram',icone:'📸',
+  descricao:'Abre o Instagram e seu perfil configurado e prepara legenda ditada pra você copiar e postar. Não lê DMs nem posta sozinho.',
+  comandos:['abre o Instagram','abre meu Instagram','meu Instagram é arroba seu-usuario','prepara legenda casa nova no Jardim Lusitano'],
+  permissoes:['livre: abrir','confirmação: preparar legenda — postar é sempre manual, feito por você'],
+  abrir:appInstagram},
+ {id:'loja',nome:'Loja',icone:'🏪',
+  descricao:'Catálogo de aplicativos do DOTAR para instalar e desinstalar por voz (simulação local).',
+  comandos:['abre a loja','instala o aplicativo clima','desinstala o aplicativo clima'],
+  permissoes:['livre: navegar no catálogo','confirmação: instalar e desinstalar — você aprova as permissões antes'],
+  abrir:appLoja}];
+function semAcento(x){return x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')}
+function achaApp(nome){const n=semAcento(nome).trim();
+ return REGISTRO_APPS.find(a=>semAcento(a.nome)===n||semAcento(a.id)===n||
+  semAcento(a.nome).includes(n)||n.includes(semAcento(a.nome)))}
+function estadoApp(a){return appEmFoco===a.id?'em foco':APPS[a.id]?'em espera':'fechado'}
+function listaAppsHtml(){return `<h3>Aplicativos do DOTAR</h3>`+REGISTRO_APPS.map(a=>
+ `<div class="row"><span>${a.icone} <b>${esc(a.nome)}</b><br><span class="muted">${esc(a.descricao)}</span><br>`+
+ `<span class="muted">diga: "${esc(a.comandos[0])}" · permissões: ${esc(a.permissoes.join(', '))}</span></span>`+
+ `<span class="muted">${estadoApp(a)}</span> <button class="chip" onclick="abrirAppPorId('${a.id}')">Abrir</button></div>`).join('')+
+ `<div class="row"><span class="muted">Um app em foco por vez; os outros esperam fora da tela, com o estado guardado. Diga "fecha o aplicativo" ou "deixa o aplicativo em espera".</span></div>`}
+function abrirAppPorId(id){const a=REGISTRO_APPS.find(x=>x.id===id);if(!a)return;
+ logAction('livre','abre o aplicativo '+a.nome,'aberto ('+estadoApp(a)+' antes)');
+ respond(a.nome+' aberto, Pedro.');a.abrir()}
+const _intentApps=intent;
+intent=function(raw){const t=raw.toLowerCase().trim();
+ let m;
+ if(/quais aplicativos|lista.*aplicativos|aplicativos você tem|aplicativos voce tem|quais apps/.test(t)){
+  transcript.textContent='"'+raw+'"';
+  logAction('livre',raw,'aplicativos listados');
+  return thinkThen(()=>respond('Tenho '+REGISTRO_APPS.length+' aplicativos, Pedro. É só falar o nome que eu abro.',listaAppsHtml()))}
+ if(m=t.match(/adiciona (.+?) (?:na|à|a) lista(?: de compras)?$/)||t.match(/coloca (.+?) na lista(?: de compras)?$/)){
+  transcript.textContent='"'+raw+'"';const item=m[1].trim();
+  const l=store.get('compras',[]);l.push(item);store.set('compras',l);
+  logAction('livre',raw,'item adicionado à lista de compras');
+  return thinkThen(()=>{respond(item.charAt(0).toUpperCase()+item.slice(1)+' na lista, Pedro. São '+l.length+' itens.');appCompras()})}
+ if(m=t.match(/(?:tira|remove) (.+?) da lista(?: de compras)?$/)){
+  transcript.textContent='"'+raw+'"';const item=m[1].trim();
+  const antes=store.get('compras',[]);
+  const l=antes.filter(x=>semAcento(x)!==semAcento(item));store.set('compras',l);
+  logAction('livre',raw,l.length<antes.length?'item retirado da lista':'item não estava na lista');
+  return thinkThen(()=>{respond(l.length<antes.length?item+' fora da lista, Pedro.':'Não achei '+item+' na lista, Pedro.');appCompras()})}
+ if(m=t.match(/^(?:manda|envia)(?: uma)?(?: mensagem)? (?:no |pelo )?whatsapp(?: (?:pro|pra|para) (\w+))?(?: dizendo que| falando que|:)?\s+(.+)$/)
+   ||t.match(/^prepara(?: uma)? mensagem (?:no |pelo )?whatsapp(?: (?:pro|pra|para) (\w+))?(?: dizendo que| falando que|:)?\s+(.+)$/)){
+  transcript.textContent='"'+raw+'"';
+  const para=m[1]?m[1].charAt(0).toUpperCase()+m[1].slice(1):'';
+  const texto=m[2].trim().charAt(0).toUpperCase()+m[2].trim().slice(1);
+  logAction('confirmação',raw,'mensagem preparada, aguardando o Pedro conferir e enviar');
+  return thinkThen(()=>preparaWhatsApp(raw,texto,para))}
+ if(/^(?:manda|envia|prepara).*whatsapp/.test(t)){
+  transcript.textContent='"'+raw+'"';
+  logAction('confirmação',raw,'pediu o texto da mensagem');
+  return thinkThen(()=>respond('Dita a mensagem assim, Pedro: manda WhatsApp dizendo que... e eu deixo pronta pra você conferir e enviar.'))}
+ if(m=t.match(/^prepara(?: uma)? legenda(?: (?:pro|pra|para) (?:o )?instagram)?(?: dizendo que| falando que|:)?\s+(.+)$/)){
+  transcript.textContent='"'+raw+'"';
+  const texto=m[1].trim().charAt(0).toUpperCase()+m[1].trim().slice(1);
+  return thinkThen(()=>preparaLegenda(raw,texto))}
+ if(/^prepara(?: uma)? legenda/.test(t)){
+  transcript.textContent='"'+raw+'"';
+  logAction('confirmação',raw,'pediu o texto da legenda');
+  return thinkThen(()=>respond('Dita a legenda assim, Pedro: prepara legenda... e eu deixo pronta pra você copiar e postar.'))}
+ if(m=t.match(/^(?:meu instagram (?:é|e)|configura (?:o )?meu instagram(?: para)?|guarda meu instagram)\s+(?:arroba\s+|@)?([a-z0-9._]+)$/)){
+  transcript.textContent='"'+raw+'"';const perfil=m[1].replace(/^@/,'');
+  store.set('perfilInstagram',perfil);
+  if(APPS['instagram'])closeApp('instagram'); // próxima abertura já mostra o perfil novo
+  logAction('livre',raw,'perfil do Instagram guardado no aparelho: @'+perfil);
+  return thinkThen(()=>respond('Guardado, Pedro. Seu Instagram aqui é @'+perfil+'. Diga "abre meu Instagram" que eu abro direto no seu perfil.'))}
+ if(/^(?:abre|abrir) (?:o )?meu instagram$/.test(t)){
+  transcript.textContent='"'+raw+'"';
+  return thinkThen(()=>abrirAppPorId('instagram'))}
+ if((m=t.match(/^(?:abre|abrir|inicia) (?:o |a )?(?:aplicativo |app )?(.+)$/))&&/aplicativo|app|lista de compras|bloco de notas|whatsapp|instagram/.test(t)){
+  const a=achaApp(m[1].replace(/^(o|a) /,''));
+  transcript.textContent='"'+raw+'"';
+  if(!a){logAction('livre',raw,'aplicativo não encontrado');
+   return thinkThen(()=>respond('Não tenho esse aplicativo ainda, Pedro. Diga "quais aplicativos você tem" que eu mostro os que existem.'))}
+  return thinkThen(()=>abrirAppPorId(a.id))}
+ if(m=t.match(/^fecha (?:o |a )?(?:aplicativo|app)(?: (.+))?$/)){
+  transcript.textContent='"'+raw+'"';
+  const alvo=m[1]?achaApp(m[1]):REGISTRO_APPS.find(a=>a.id===appEmFoco);
+  if(!alvo||!APPS[alvo.id])return thinkThen(()=>respond('Nenhum aplicativo aberto pra fechar, Pedro.'));
+  logAction('livre',raw,'aplicativo fechado: '+alvo.nome);
+  return thinkThen(()=>{closeApp(alvo.id);respond(alvo.nome+' fechado, Pedro.')})}
+ if(/deixa (?:o |a )?(?:aplicativo|app) em espera|guarda (?:o |a )?(?:aplicativo|app)/.test(t)){
+  transcript.textContent='"'+raw+'"';
+  if(!appEmFoco)return thinkThen(()=>respond('Nenhum aplicativo em foco pra guardar, Pedro.'));
+  const a=REGISTRO_APPS.find(x=>x.id===appEmFoco);
+  logAction('livre',raw,'aplicativo em espera: '+(a?a.nome:appEmFoco));
+  return thinkThen(()=>{waitApp(appEmFoco);respond((a?a.nome:'Aplicativo')+' guardado em espera, Pedro. O estado fica salvo.')})}
+ return _intentApps(raw)};
+
+// ===== Loja de aplicativos (simulação) =====
+// Pedido do Pedro: simular a loja e o processo de instalação para ver como
+// seria. O catálogo é LOCAL e simulado (apps de exemplo embutidos na casca);
+// a loja real, com aplicativos vindos de fora, é etapa com servidor —
+// download de verdade, assinatura do app e revisão de segurança. O processo
+// simulado é o processo real desenhado: escolher -> aprovar as permissões
+// que o app pede (nível confirmação, §6) -> baixar/instalar com progresso ->
+// app entra no REGISTRO_APPS e abre por voz -> desinstalar com confirmação.
+// Instalações ficam lembradas no aparelho (store 'appsInstalados').
+const CATALOGO_LOJA=[
+ {id:'clima',nome:'Clima',icone:'🌤️',descricao:'Previsão do tempo da sua cidade, falada e no cartão.',
+  tamanho:'2,4 MB',avaliacao:'4,8',comandos:['abre o aplicativo clima'],
+  permissoes:['livre: mostrar a previsão','livre: localização aproximada da cidade']},
+ {id:'musica',nome:'Música',icone:'🎵',descricao:'Suas playlists e rádio, comandadas por voz.',
+  tamanho:'5,1 MB',avaliacao:'4,6',comandos:['abre o aplicativo música'],
+  permissoes:['livre: tocar e pausar','livre: guardar suas playlists']},
+ {id:'mapas',nome:'Mapas',icone:'🗺️',descricao:'Rotas e lugares perto de você, sem janela de mapa antiga.',
+  tamanho:'8,7 MB',avaliacao:'4,7',comandos:['abre o aplicativo mapas'],
+  permissoes:['livre: buscar lugares','confirmação: compartilhar sua localização']},
+ {id:'financas',nome:'Finanças',icone:'💰',descricao:'Ganhos e gastos do dia, lançados por voz e resumidos no cartão.',
+  tamanho:'3,2 MB',avaliacao:'4,5',comandos:['abre o aplicativo finanças'],
+  permissoes:['livre: lançar e resumir valores','confirmação reforçada: pagar — nunca sem você conferir item a item']},
+ {id:'fotos',nome:'Fotos',icone:'🖼️',descricao:'Suas fotos organizadas por dia e lugar, abertas por voz.',
+  tamanho:'4,0 MB',avaliacao:'4,4',comandos:['abre o aplicativo fotos'],
+  permissoes:['livre: mostrar suas fotos','confirmação: compartilhar uma foto']}];
+function appDaLoja(id){return CATALOGO_LOJA.find(a=>a.id===id)}
+function achaNaLoja(nome){const n=semAcento(nome).trim();
+ return CATALOGO_LOJA.find(a=>semAcento(a.nome)===n||semAcento(a.id)===n||
+  semAcento(a.nome).includes(n)||n.includes(semAcento(a.nome)))}
+function instaladoDaLoja(id){return REGISTRO_APPS.some(a=>a.id===id)}
+function manifestoLoja(a){return{id:a.id,nome:a.nome,icone:a.icone,descricao:a.descricao,
+ comandos:a.comandos,permissoes:a.permissoes,daLoja:true,
+ abrir:()=>abrirAppDaLoja(a)}}
+function abrirAppDaLoja(a){openApp(a.id,a.nome,body=>conteudoAppLoja(a,body))}
+// Tela simples e funcional de cada app instalado da loja (dados simulados,
+// ditos como simulados — nada de fingir dado real).
+function conteudoAppLoja(a,body){
+ if(a.id==='clima'){body.innerHTML=
+  `<div class="row"><span>Anápolis — hoje</span><span class="muted">31° · sol com nuvens</span></div>
+   <div class="row"><span>Amanhã</span><span class="muted">29° · pancadas à tarde</span></div>
+   <div class="row"><span class="muted">Previsão simulada para o teste da loja. Na loja real, o app busca o tempo de verdade.</span></div>`;return}
+ if(a.id==='musica'){let tocando=false;body.innerHTML=
+  `<div class="row"><span>Playlist do dia</span><span class="muted" id="musEstado">pausado</span></div>
+   <div class="row"><span>1. Estrada e poeira</span><span class="muted">3:42</span></div>
+   <div class="row"><span>2. Noite na cidade</span><span class="muted">4:05</span></div>
+   <div style="display:flex;gap:8px;margin-top:12px"><button class="chip" id="musBtn">Tocar</button></div>
+   <div class="row"><span class="muted">Player simulado para o teste da loja — sem áudio de verdade ainda.</span></div>`;
+  body.querySelector('#musBtn').onclick=e=>{tocando=!tocando;
+   e.target.textContent=tocando?'Pausar':'Tocar';
+   body.querySelector('#musEstado').textContent=tocando?'tocando (simulado)':'pausado'};return}
+ if(a.id==='mapas'){body.innerHTML=
+  `<div style="display:flex;gap:8px;margin-bottom:10px">
+   <input id="mapaTxt" placeholder="Para onde, Pedro?" style="flex:1;background:#0b1120;border:1px solid #26365a;border-radius:12px;color:#fff;padding:11px 14px;font-size:15px;outline:0">
+   <button class="chip" id="mapaBtn">Buscar</button></div><div id="mapaOut"></div>
+   <div class="row"><span class="muted">A busca abre o mapa em nova aba. Compartilhar sua localização continua pedindo sua confirmação.</span></div>`;
+  body.querySelector('#mapaBtn').onclick=()=>{
+   const v=(body.querySelector('#mapaTxt').value||'').trim();if(!v)return;
+   body.querySelector('#mapaOut').innerHTML=
+    `<div class="row"><span>${esc(v)}</span><a class="chip" style="text-decoration:none" target="_blank" rel="noopener" href="https://www.google.com/maps/search/${encodeURIComponent(v)}">Abrir no mapa</a></div>`};return}
+ if(a.id==='financas'){body.innerHTML=
+  `<div class="row"><span>Ganhos de hoje (simulado)</span><span class="muted">R$ 0,00</span></div>
+   <div class="row"><span>Gastos de hoje (simulado)</span><span class="muted">R$ 0,00</span></div>
+   <div class="row"><span class="muted">Resumo simulado para o teste da loja. Este app não movimenta dinheiro: pagar continua sendo confirmação reforçada, item a item.</span></div>`;return}
+ if(a.id==='fotos'){body.innerHTML=
+  `<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;font-size:34px;text-align:center;padding:8px 0">
+   <span>🌅</span><span>🏠</span><span>🐶</span><span>🌳</span><span>🎂</span><span>🏍️</span></div>
+   <div class="row"><span class="muted">Galeria simulada para o teste da loja. Suas fotos de verdade entram quando o app tiver acesso à galeria do aparelho.</span></div>`;return}
+ body.innerHTML=`<div class="row"><span>${esc(a.descricao)}</span></div>`}
+function linhaCatalogo(a){
+ const inst=instaladoDaLoja(a.id);
+ return `<div class="row"><span>${a.icone} <b>${esc(a.nome)}</b> · ★ ${a.avaliacao} · ${a.tamanho}<br>`+
+ `<span class="muted">${esc(a.descricao)}</span><br>`+
+ `<span class="muted">permissões: ${esc(a.permissoes.join(', '))}</span></span>`+
+ (inst?`<span class="muted">instalado</span> <button class="chip" onclick="abrirAppPorId('${a.id}')">Abrir</button> `+
+       `<button class="chip" onclick="pedeDesinstalacao('${a.id}')">Desinstalar</button>`
+      :`<button class="chip" onclick="pedeInstalacao('${a.id}')">Instalar</button>`)+`</div>`}
+function catalogoLojaHtml(){
+ const doSistema=REGISTRO_APPS.filter(a=>!a.daLoja&&a.id!=='loja');
+ return `<h3>Loja de aplicativos do DOTAR</h3>
+ <div class="row"><span class="muted">Simulação da loja: catálogo local, para testar como seria baixar e instalar. A loja real, com aplicativos vindos de fora, é etapa com servidor.</span></div>`+
+ CATALOGO_LOJA.map(linhaCatalogo).join('')+
+ `<div class="row"><span><b>Já instalados no sistema</b></span><span class="muted">${doSistema.length} aplicativos</span></div>`+
+ doSistema.map(a=>`<div class="row"><span>${a.icone} <b>${esc(a.nome)}</b></span><span class="muted">instalado</span></div>`).join('')+
+ `<div class="row"><span class="muted">Fala "instala o aplicativo clima" ou toca em Instalar. Antes de instalar, você aprova as permissões que o app pede.</span></div>`}
+function appLoja(){openApp('loja','Loja',body=>{body.innerHTML=catalogoLojaHtml()})}
+function pedeInstalacao(id){const a=appDaLoja(id);if(!a)return;
+ if(instaladoDaLoja(id)){respond(a.nome+' já está instalado, Pedro. É só falar: abre o aplicativo '+a.nome.toLowerCase()+'.');return}
+ logAction('confirmação','instala o aplicativo '+a.nome,'aguardando aprovação das permissões');
+ const c=card(`<h3>Instalar ${esc(a.nome)}?</h3>
+ <div class="row"><span>${a.icone} <b>${esc(a.nome)}</b> · ★ ${a.avaliacao}</span><span class="muted">${a.tamanho}</span></div>
+ <div class="row"><span>${esc(a.descricao)}</span></div>
+ <div class="row"><span><b>Permissões que o app pede</b></span></div>`+
+ a.permissoes.map(p=>`<div class="row"><span>${esc(p)}</span></div>`).join('')+
+ `<div class="row"><span class="muted">Nível: confirmação. Nada instala sem você aprovar. Simulação da loja — catálogo local.</span></div>
+ <div style="display:flex;gap:8px;margin-top:12px"><button class="chip" id="instOk">Aprovar e instalar</button><button class="chip" id="instNo">Recusar</button></div>`);
+ respond('Antes de instalar o '+a.nome+', confere as permissões que ele pede, Pedro. Aprova ou recusa no cartão.');
+ c.querySelector('#instNo').onclick=()=>{c.remove();
+  logAction('confirmação','instala o aplicativo '+a.nome,'permissões recusadas pelo Pedro — nada foi instalado');
+  respond('Recusado, Pedro. O '+a.nome+' não foi instalado.')};
+ c.querySelector('#instOk').onclick=()=>{
+  logAction('confirmação','instala o aplicativo '+a.nome,'permissões aprovadas, baixando (simulado)');
+  let pct=0;
+  const passo=()=>{
+   c.innerHTML=`<h3>Instalando ${esc(a.nome)}…</h3>
+   <div class="row"><span>${pct<60?'Baixando':'Instalando'} — ${pct}%</span><span class="muted">${a.tamanho}</span></div>
+   <div style="background:#0b1120;border:1px solid #26365a;border-radius:999px;height:14px;overflow:hidden;margin:10px 0">
+   <div id="instBarra" style="background:#2f6bff;height:100%;width:${pct}%;transition:width .3s"></div></div>
+   <div class="row"><span class="muted">Simulação do download — na loja real, o aplicativo vem do servidor.</span></div>`;
+   if(pct>=100)return concluiInstalacao(a,c);
+   pct=Math.min(100,pct+25);setTimeout(passo,350)};
+  passo()};}
+function concluiInstalacao(a,c){
+ if(!instaladoDaLoja(a.id))REGISTRO_APPS.push(manifestoLoja(a));
+ const ids=store.get('appsInstalados',[]);
+ if(!ids.includes(a.id)){ids.push(a.id);store.set('appsInstalados',ids)}
+ logAction('confirmação','instala o aplicativo '+a.nome,'instalado e registrado no sistema');
+ c.innerHTML=`<h3>${esc(a.nome)} instalado ✓</h3>
+ <div class="row"><span>${a.icone} <b>${esc(a.nome)}</b></span><span class="muted">100% · ${a.tamanho}</span></div>
+ <div class="row"><span class="muted">Já pode falar: "abre o aplicativo ${esc(a.nome.toLowerCase())}". Ficou registrado no log.</span></div>
+ <div style="display:flex;gap:8px;margin-top:12px"><button class="chip" onclick="abrirAppPorId('${a.id}')">Abrir agora</button></div>`;
+ respond(a.nome+' instalado, Pedro. Fala "abre o aplicativo '+a.nome.toLowerCase()+'" quando quiser usar.')}
+function pedeDesinstalacao(id){const a=appDaLoja(id);if(!a)return;
+ if(!instaladoDaLoja(id)){respond('O '+a.nome+' não está instalado, Pedro.');return}
+ logAction('confirmação','desinstala o aplicativo '+a.nome,'aguardando confirmação');
+ const c=card(`<h3>Desinstalar ${esc(a.nome)}?</h3>
+ <div class="row"><span>${a.icone} <b>${esc(a.nome)}</b></span><span class="muted">${a.tamanho}</span></div>
+ <div class="row"><span class="muted">O aplicativo sai do sistema e para de abrir por voz. Você pode instalar de novo na loja quando quiser.</span></div>
+ <div style="display:flex;gap:8px;margin-top:12px"><button class="chip" id="desOk">Desinstalar</button><button class="chip" id="desNo">Cancelar</button></div>`);
+ respond('Confirma a desinstalação do '+a.nome+', Pedro?');
+ c.querySelector('#desNo').onclick=()=>{c.remove();
+  logAction('confirmação','desinstala o aplicativo '+a.nome,'cancelado pelo Pedro — aplicativo continua instalado');
+  respond('Cancelado, Pedro. O '+a.nome+' continua instalado.')};
+ c.querySelector('#desOk').onclick=()=>{
+  const i=REGISTRO_APPS.findIndex(x=>x.id===a.id);
+  if(i>=0)REGISTRO_APPS.splice(i,1);
+  store.set('appsInstalados',store.get('appsInstalados',[]).filter(x=>x!==a.id));
+  if(APPS[a.id])closeApp(a.id);
+  c.remove();
+  logAction('confirmação','desinstala o aplicativo '+a.nome,'desinstalado e removido do sistema');
+  respond(a.nome+' desinstalado, Pedro. Se quiser de volta, é só instalar na loja.')};}
+// Reinstala na abertura os apps da loja que o Pedro já tinha instalado.
+for(const id of store.get('appsInstalados',[])){
+ const a=appDaLoja(id);
+ if(a&&!instaladoDaLoja(id))REGISTRO_APPS.push(manifestoLoja(a));}
+const _intentLoja=intent;
+intent=function(raw){const t=raw.toLowerCase().trim();
+ let m;
+ if(/^(?:abre|abrir) (?:a )?loja(?: de aplicativos)?$/.test(t)){
+  transcript.textContent='"'+raw+'"';
+  logAction('livre',raw,'loja aberta (simulação, catálogo local)');
+  return thinkThen(()=>abrirAppPorId('loja'))}
+ if(m=t.match(/^(?:instala|instalar|baixa|baixar) (?:o |a )?(?:aplicativo |app )?(.+)$/)){
+  transcript.textContent='"'+raw+'"';
+  const a=achaNaLoja(m[1]);
+  if(!a){logAction('confirmação',raw,'aplicativo não está no catálogo da loja');
+   return thinkThen(()=>respond('Esse aplicativo não está na loja, Pedro. Fala "abre a loja" que eu mostro o catálogo.'))}
+  return thinkThen(()=>pedeInstalacao(a.id))}
+ if(m=t.match(/^(?:desinstala|desinstalar) (?:o |a )?(?:aplicativo |app )?(.+)$/)
+   ||t.match(/^(?:remove|remover) (?:o |a )?(?:aplicativo|app) (.+)$/)){
+  transcript.textContent='"'+raw+'"';
+  const daLoja=achaNaLoja(m[1]);
+  if(daLoja)return thinkThen(()=>pedeDesinstalacao(daLoja.id));
+  const doSistema=achaApp(m[1]);
+  if(doSistema){logAction('confirmação',raw,'desinstalação recusada: aplicativo do sistema');
+   return thinkThen(()=>respond('O '+doSistema.nome+' é aplicativo do sistema, Pedro — esse não desinstala. Só os que você instala pela loja.'))}
+  logAction('confirmação',raw,'aplicativo não encontrado para desinstalar');
+  return thinkThen(()=>respond('Não achei esse aplicativo instalado, Pedro.'))}
+ if((m=t.match(/^(?:abre|abrir) (?:o |a )?(?:aplicativo |app )?(.+)$/))){
+  const daLoja=achaNaLoja(m[1]);
+  if(daLoja&&!instaladoDaLoja(daLoja.id)){
+   transcript.textContent='"'+raw+'"';
+   logAction('livre',raw,'aplicativo da loja ainda não instalado');
+   return thinkThen(()=>respond('O '+daLoja.nome+' ainda não está instalado, Pedro. Fala "instala o aplicativo '+daLoja.nome.toLowerCase()+'" que eu mostro as permissões pra você aprovar.'))}}
+ return _intentLoja(raw)};
 
 setMode('listening','Pronto pra ouvir',.45);
 </script></body></html>
