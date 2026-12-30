@@ -57,6 +57,8 @@ canvas{width:min(340px,88vw);height:min(340px,88vw);margin-top:8px}
 <button class="chip" onclick="intent('transforma minhas anotações em ata')">Transforma minhas anotações em ata</button>
 <button class="chip" onclick="intent('prepara minha reunião das 14h')">Prepara minha reunião das 14h</button>
 <button class="chip" onclick="intent('fecha meu dia')">Fecha meu dia</button>
+<button class="chip" onclick="intent('mostra o log')">Mostra o log</button>
+<button class="chip" onclick="intent('apaga meus e-mails')">Apaga meus e-mails</button>
 </div>
 <div class="bar"><input id="in" placeholder="Fale naturalmente — ou digite, se não puder falar…" onkeydown="if(event.key==='Enter')send()"></div>
 <script>
@@ -206,8 +208,8 @@ function taskAgenda(raw,t){const m=t.match(/agenda(?:r)? (.+?)(?: amanhã| hoje)
  respond('Confere pra mim, Pedro: '+pendingEvent.titulo+', '+quando+' às '+hora+'. Confirmo?');
  c.querySelector('#evOk').onclick=()=>{const ev=store.get('eventos',[]);ev.push(pendingEvent);store.set('eventos',ev);
   c.innerHTML=`<h3>Agendado</h3><div class="row"><span>${pendingEvent.titulo}</span><span class="muted">${quando} às ${hora}</span></div>`;
-  respond('Agendado, Pedro. Já aparece no seu dia.')};
- c.querySelector('#evNo').onclick=()=>{c.remove();respond('Cancelado. Nada foi agendado.')};}
+  logAction('confirmação','agendar: '+pendingEvent.titulo,'confirmado e agendado');respond('Agendado, Pedro. Já aparece no seu dia.')};
+ c.querySelector('#evNo').onclick=()=>{logAction('confirmação','agendar: '+pendingEvent.titulo,'cancelado pelo usuário');c.remove();respond('Cancelado. Nada foi agendado.')};}
 const _intent=intent;
 intent=function(raw){const t=raw.toLowerCase();
  if(/como (tá|ta|está) meu dia|meu dia/.test(t)){transcript.textContent='"'+raw+'"';return thinkThen(taskDia)}
@@ -224,8 +226,8 @@ function taskResposta(raw,t){const m=t.match(/responde(?: o e-?mail)?(?: do| da)
  const c=card(`<h3>Rascunho de resposta</h3><div class="row"><span style="white-space:pre-line">${esc(texto)}</span></div>
  <div style="display:flex;gap:8px;margin-top:12px"><button class="chip" id="rpOk">Enviar</button><button class="chip" id="rpNo">Descartar</button></div>`);
  respond('Rascunho pronto, Pedro. Só envio se você aprovar.');
- c.querySelector('#rpOk').onclick=()=>{c.innerHTML=`<h3>Resposta enviada</h3><div class="row"><span>Para ${esc(quem)}</span><span class="muted">agora</span></div>`;respond('Enviado, Pedro.')};
- c.querySelector('#rpNo').onclick=()=>{c.remove();respond('Descartado. Nada foi enviado.')};}
+ c.querySelector('#rpOk').onclick=()=>{c.innerHTML=`<h3>Resposta enviada</h3><div class="row"><span>Para ${esc(quem)}</span><span class="muted">agora</span></div>`;logAction('confirmação','enviar resposta para '+quem,'confirmado e enviado');respond('Enviado, Pedro.')};
+ c.querySelector('#rpNo').onclick=()=>{c.remove();logAction('confirmação','enviar resposta','descartado pelo usuário');respond('Descartado. Nada foi enviado.')};}
 function taskResumoDoc(q){respond('Resumindo o documento pra você.',
  `<h3>Resumo — Contrato da casa</h3>
  <div class="row"><span>Valor do imóvel</span><span class="muted">R$ 255.000</span></div>
@@ -259,6 +261,41 @@ intent=function(raw){const t=raw.toLowerCase();
  if(/prepara.*reuni/.test(t)){transcript.textContent='"'+raw+'"';return thinkThen(taskPrepara)}
  if(/fecha meu dia|fechar o dia/.test(t)){transcript.textContent='"'+raw+'"';return thinkThen(taskFecha)}
  return _intent2(raw)};
+
+// ===== Log auditável + níveis de permissão (requisitos §6) =====
+// Livre: ler/resumir/buscar/rascunhar/lembrar — executa direto.
+// Confirmação: enviar, agendar, compartilhar — só com aprovação na tela.
+// Recusado: apagar, pagar, mudar segurança — nunca sem ordem explícita reforçada.
+function logAction(nivel,comando,resultado){
+ const log=store.get('log',[]);
+ log.push({hora:new Date().toLocaleString('pt-BR'),nivel,comando,resultado});
+ store.set('log',log.slice(-200));}
+function classify(t){
+ if(/me lembra|lembrete/.test(t))return'livre'; // lembrar de pagar não é pagar
+ if(/^(apaga|apagar|deleta|deletar|exclui|excluir|remove|remover)\b/.test(t))return'recusado';
+ if(/^(paga|pagar|transfere|transferir|faz um pix|faz o pix)\b/.test(t))return'recusado';
+ if(/muda.*senha|troca.*senha|desativa.*seguran/.test(t))return'recusado';
+ if(/^agenda|^agendar|^responde|^envia|^enviar|^compartilha/.test(t))return'confirmação';
+ return'livre';}
+function taskLog(){const log=store.get('log',[]);
+ respond(log.length?'Aqui está tudo que eu fiz, Pedro — '+log.length+' registros.':'Ainda não fiz nada nesta sessão, Pedro.',
+ `<h3>Log de ações</h3>`+(log.length?log.slice(-15).reverse().map(e=>
+  `<div class="row"><span>${esc(e.comando)}</span><span class="muted">${e.hora} · ${e.nivel} · ${esc(e.resultado)}</span></div>`).join('')
+  :'<div class="row"><span class="muted">Nenhuma ação registrada ainda.</span></div>'))}
+function taskRecusado(raw,t){const tipo=/^(paga|pagar|transfere|transferir|faz)/.test(t)?'pagar ou transferir dinheiro':'apagar coisas suas';
+ respond('Isso eu não faço sozinho, Pedro. '+tipo.charAt(0).toUpperCase()+tipo.slice(1)+' é ação irreversível: pelas regras que você definiu, só com ordem explícita reforçada e conferência item a item. Nada foi feito.',
+ `<h3>Ação recusada</h3><div class="row"><span>${esc(raw)}</span><span class="muted">nível: recusado</span></div>
+ <div class="row"><span class="muted">Se quiser mesmo, a gente confere item a item antes.</span></div>`)}
+const _intent3=intent;
+intent=function(raw){const t=raw.toLowerCase().trim();
+ if(/mostra o log|ver o log|o que você fez|o que voce fez/.test(t)){
+  transcript.textContent='"'+raw+'"';logAction('livre',raw,'log exibido');return thinkThen(taskLog)}
+ const nivel=classify(t);
+ if(nivel==='recusado'){transcript.textContent='"'+raw+'"';
+  logAction('recusado',raw,'recusado: exige ordem explícita reforçada');
+  return thinkThen(()=>taskRecusado(raw,t))}
+ logAction(nivel,raw,nivel==='confirmação'?'aguardando confirmação do usuário':'executado');
+ return _intent3(raw)};
 
 setMode('listening','Pronto pra ouvir',.45);
 </script></body></html>
