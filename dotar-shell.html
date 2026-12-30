@@ -52,7 +52,11 @@ canvas{width:min(340px,88vw);height:min(340px,88vw);margin-top:8px}
 <button class="chip" onclick="intent('resume meus e-mails')">Resume meus e-mails</button>
 <button class="chip" onclick="intent('acha o contrato da casa')">Acha o contrato da casa</button>
 <button class="chip" onclick="intent('me lembra de pagar o boleto sexta')">Me lembra de pagar o boleto sexta</button>
-<button class="chip" onclick="intent('abre o navegador')">Abre o navegador</button>
+<button class="chip" onclick="intent('responde o e-mail do Marcelo que aceito e mando a proposta sexta')">Responde o Marcelo: aceito, mando sexta</button>
+<button class="chip" onclick="intent('resume o contrato da casa')">Resume o contrato da casa</button>
+<button class="chip" onclick="intent('transforma minhas anotações em ata')">Transforma minhas anotações em ata</button>
+<button class="chip" onclick="intent('prepara minha reunião das 14h')">Prepara minha reunião das 14h</button>
+<button class="chip" onclick="intent('fecha meu dia')">Fecha meu dia</button>
 </div>
 <div class="bar"><input id="in" placeholder="Fale naturalmente — ou digite, se não puder falar…" onkeydown="if(event.key==='Enter')send()"></div>
 <script>
@@ -212,6 +216,49 @@ intent=function(raw){const t=raw.toLowerCase();
  if(m2=t.match(/acha (?:o |a )?(.+)|encontra (?:o |a )?(.+)|procura (?:o |a )?(.+)/)){transcript.textContent='"'+raw+'"';const q=(m2[1]||m2[2]||m2[3]).trim();return thinkThen(()=>taskDoc(q))}
  return _intent(raw)};
 let m2;
+
+// ===== Tarefas 6-10 do MVP =====
+function taskResposta(raw,t){const m=t.match(/responde(?: o e-?mail)?(?: do| da)?\s*(\w+)?\s*(?:que\s+)?(.+)?/);
+ const quem=(m&&m[1])?m[1]:'cliente';const recado=(m&&m[2])?m[2].trim():'confirmado';
+ const texto=`Olá, ${quem.charAt(0).toUpperCase()+quem.slice(1)}! Tudo bem?\n\n${recado.charAt(0).toUpperCase()+recado.slice(1)}. Qualquer dúvida, me chama por aqui.\n\nAbraço,\nPedro`;
+ const c=card(`<h3>Rascunho de resposta</h3><div class="row"><span style="white-space:pre-line">${esc(texto)}</span></div>
+ <div style="display:flex;gap:8px;margin-top:12px"><button class="chip" id="rpOk">Enviar</button><button class="chip" id="rpNo">Descartar</button></div>`);
+ respond('Rascunho pronto, Pedro. Só envio se você aprovar.');
+ c.querySelector('#rpOk').onclick=()=>{c.innerHTML=`<h3>Resposta enviada</h3><div class="row"><span>Para ${esc(quem)}</span><span class="muted">agora</span></div>`;respond('Enviado, Pedro.')};
+ c.querySelector('#rpNo').onclick=()=>{c.remove();respond('Descartado. Nada foi enviado.')};}
+function taskResumoDoc(q){respond('Resumindo o documento pra você.',
+ `<h3>Resumo — Contrato da casa</h3>
+ <div class="row"><span>Valor do imóvel</span><span class="muted">R$ 255.000</span></div>
+ <div class="row"><span>Entrada</span><span class="muted">zero entrada + documentação grátis</span></div>
+ <div class="row"><span>Assinatura</span><span class="muted">pendente — prazo sexta</span></div>
+ <div class="row"><span>Obrigação principal</span><span class="muted">entregar documentos do financiamento</span></div>`)}
+function taskAta(){const n=store.get('notas',[]);
+ const itens=n.length?n.slice(-5):['Cliente pediu proposta revisada','Banco aprovou a análise','Visita ao decorado marcada'];
+ respond('Ata montada a partir das suas anotações, Pedro.',
+ `<h3>Ata</h3><div class="row"><span>Data</span><span class="muted">${new Date().toLocaleDateString('pt-BR')}</span></div>`
+ +itens.map((x,i)=>`<div class="row"><span>${i+1}. ${esc(x)}</span></div>`).join('')
+ +`<div class="row"><span class="muted">Diga "anota ..." durante o dia que eu incluo aqui.</span></div>`)}
+function taskPrepara(){respond('Reunião preparada. Você só entra e conduz, Pedro.',
+ `<h3>Reunião das 14h</h3>
+ <div class="row"><span>Participantes</span><span class="muted">você + cliente Marcelo</span></div>
+ <div class="row"><span>Pauta</span><span class="muted">proposta, condições, próximos passos</span></div>
+ <div class="row"><span>Documentos</span><span class="muted">proposta revisada + tabela Gran Veneza</span></div>
+ <div class="row"><span>Histórico</span><span class="muted">ele pediu desconto na última conversa</span></div>`)}
+function taskFecha(){const ev=store.get('eventos',[]);const l=store.get('lembretes',[]);
+ respond('Dia fechado, Pedro. Amanhã já está organizado.',
+ `<h3>Fechamento do dia</h3>
+ <div class="row"><span>Compromissos de hoje</span><span class="muted">${TEST.agenda.length+ev.length}</span></div>
+ <div class="row"><span>E-mails que pediam resposta</span><span class="muted">1</span></div>
+ <div class="row"><span>Lembretes em aberto</span><span class="muted">${l.length}</span></div>
+ <div class="row"><span>Amanhã</span><span class="muted">primeiro compromisso às 09:00</span></div>`)}
+const _intent2=intent;
+intent=function(raw){const t=raw.toLowerCase();
+ if(/^responde/.test(t)){transcript.textContent='"'+raw+'"';return thinkThen(()=>taskResposta(raw,t))}
+ if(/resume (o|a|esse|essa)/.test(t)){transcript.textContent='"'+raw+'"';return thinkThen(()=>taskResumoDoc(t))}
+ if(/ata|anotações em|anotacoes em/.test(t)){transcript.textContent='"'+raw+'"';return thinkThen(taskAta)}
+ if(/prepara.*reuni/.test(t)){transcript.textContent='"'+raw+'"';return thinkThen(taskPrepara)}
+ if(/fecha meu dia|fechar o dia/.test(t)){transcript.textContent='"'+raw+'"';return thinkThen(taskFecha)}
+ return _intent2(raw)};
 
 setMode('listening','Pronto pra ouvir',.45);
 </script></body></html>
