@@ -13,8 +13,10 @@ linguagem da casca. Motivos:
   + função, sem loja, sem compilação, sem aprovação.
 - Qualquer site ou app web existente (PWA) pode virar app do DOTAR com pouco
   trabalho: a interface já é web, falta o manifesto e os comandos de voz.
-- O DOTAR é comandado por voz: o app nasce como cartão generativo dentro da
-  casca, não como janela do sistema antigo.
+- O DOTAR é comandado por voz: cada app aberto ganha uma **janela própria**
+  dentro da casca (cabeçalho com ícone e nome, deixar em espera, fechar) —
+  janela do Dot AR, não janela do sistema antigo. Sem app em foco, o palco
+  volta a ser só o núcleo de partículas.
 
 ## E converter APK? Não dá — e por quê (honestidade)
 
@@ -92,7 +94,7 @@ API da casca disponível para o app:
 
 | Função | O que faz |
 |---|---|
-| `openApp(id, titulo, build)` | Cria o cartão do app e põe em foco; `build(body)` monta a tela |
+| `openApp(id, titulo, build)` | Cria a janela do app (ícone vem do manifesto) e põe em foco; `build(body)` monta o conteúdo |
 | `focusApp(id)` / `waitApp(id)` / `closeApp(id)` | Ciclo de vida (abaixo) |
 | `respond(fala, html?)` | DOTAR fala, mostra cartão opcional e volta a ouvir |
 | `card(html)` | Cartão generativo avulso |
@@ -102,32 +104,166 @@ API da casca disponível para o app:
 
 ## Ciclo de vida: foco, espera, fechar
 
-- **Abrir** ("abre o aplicativo X"): o app nasce como cartão e entra **em
-  foco**. Se já estava aberto, volta ao foco com o estado como estava.
+- **Abrir** ("abre o aplicativo X"): o app abre na **janela dele** — cabeçalho
+  com ícone e nome, conteúdo rolável, botões "— Em espera" e "✕" fechar — e
+  entra **em foco**; o núcleo encolhe e cede o palco. Se já estava aberto,
+  volta ao foco com o estado como estava.
 - **Um em foco por vez**: abrir outro app tira o anterior da tela e o deixa
-  **em espera** (chip "Em espera" na tela; tocar volta). Estado preservado —
-  nada se perde ao trocar de app. Por voz: "deixa o aplicativo em espera".
-- **Fechar** ("fecha o aplicativo" ou botão Fechar): o cartão sai e o app
-  encerra. Dados guardados com `store` sobrevivem ao fechamento.
+  **em espera** (bandeja "Em espera" com ícone e nome; tocar volta). Estado
+  preservado — nada se perde ao trocar de app. Por voz ou botão:
+  "deixa o aplicativo em espera". Sem app em foco, o núcleo volta ao tamanho
+  cheio.
+- **Fechar** ("fecha o aplicativo" ou botão ✕ da janela): a janela sai com
+  transição e o app encerra. Dados guardados com `store` sobrevivem ao
+  fechamento.
 - **Listar** ("quais aplicativos você tem"): mostra todos os apps com ícone,
   descrição, comando de abrir, permissões declaradas e estado atual
   (em foco / em espera / fechado).
 
-## Apps atuais
+## Apps padrão do sistema (suíte completa, 31/12/2026)
 
-| App | Comandos de voz | Permissões |
-|---|---|---|
-| 🌐 Navegador | "abre o navegador" | livre |
-| 🧮 Calculadora | "abre a calculadora", "quanto é 12 x 8" | livre |
-| ⏱️ Cronômetro | "abre o cronômetro" | livre |
-| 📝 Bloco de notas | "abre o bloco de notas", "anota …" | livre |
-| 🛒 Lista de compras | "abre a lista de compras", "adiciona X na lista", "tira X da lista" | livre |
-| 💬 WhatsApp | "abre o WhatsApp", "manda WhatsApp dizendo que …", "prepara mensagem no WhatsApp …" | livre (abrir) + confirmação (preparar mensagem) |
-| 📸 Instagram | "abre o Instagram", "abre meu Instagram", "prepara legenda …" | livre (abrir) + confirmação (preparar legenda) |
-| 🏪 Loja | "abre a loja", "instala o aplicativo clima", "desinstala o aplicativo clima" | livre (catálogo) + confirmação (instalar/desinstalar) |
+Pedido do Pedro: "foca em add todos apps padrões do sistema". A casca traz
+de fábrica a suíte completa de um sistema operacional — **28 aplicativos**
+no `REGISTRO_APPS`, cada um com manifesto (nome, ícone, categoria, apelidos
+de voz, descrição, comandos, permissões por nível), janela própria, estado
+preservado ao trocar de app e log auditável. "Quais aplicativos você tem?"
+lista agrupado por categoria. Abrir funciona pelo nome falado ("abre a
+agenda", "abre a galeria", "abre os arquivos"), sem precisar dizer
+"aplicativo".
 
-Bloco de notas e Lista de compras entraram só com manifesto + função, sem
-mexer no núcleo — é a prova de que app novo é barato de adicionar.
+| Categoria | Apps |
+|---|---|
+| Produtividade | 📅 Agenda, 📁 Documentos (arquivos), 📝 Bloco de notas, 🛒 Lista de compras |
+| Comunicação | ✉️ E-mail, 👥 Contatos, 📞 Telefone, 💬 Mensagens, 💬 WhatsApp, 📸 Instagram |
+| Mídia | 📷 Câmera, 🖼️ Fotos (galeria), 🎵 Música, 🎬 Vídeos |
+| Internet | 🌐 Navegador, 🗺️ Mapas, 📰 Notícias |
+| Utilidades | 🌤️ Clima, 🕐 Relógio (alarme/cronômetro/temporizador/mundial), ⏱️ Cronômetro, 🧮 Calculadora, 🎙️ Gravador de voz, 🌍 Tradutor |
+| Vida | ❤️ Saúde, 💰 Finanças |
+| Sistema | 🏪 Loja, ⚙️ Configurações, ❓ Ajuda |
+
+Regras da suíte (honestidade, §6):
+
+- **Dado real vem da camada sincronizada** (agenda, e-mails por
+  remetente/assunto, documentos por nome/tipo) quando presente; sem ela,
+  dado de teste. Conteúdo de e-mail/documento não é lido nem inventado.
+- **Preparar não é executar**: Telefone prepara a ligação (`tel:` pronto,
+  "liga para Ana"), Mensagens prepara o SMS, E-mail prepara o `mailto:` —
+  quem liga/envia é sempre o Pedro. Preparar é nível **confirmação**.
+- **Aparelho com permissão**: Câmera (`getUserMedia` + captura do aparelho)
+  e Gravador (`MediaRecorder`) só com a permissão dele, na página segura;
+  foto tirada entra no Fotos. Galeria inteira do aparelho não é acessível:
+  só entra foto tirada aqui ou escolhida por ele. A lista do Gravador guarda
+  só nome/data (máx. 30): ao encher, o Dot avisa qual anotação antiga saiu
+  e ela volta com "desfaz" — nada some em silêncio. Item de lista (compras,
+  música/vídeo anotados) tirado por toque ou voz é nível livre, mas sempre
+  com registro no log, aviso falado e volta com "desfaz".
+- **Busca de verdade, sem inventar**: Clima busca a previsão na hora
+  (wttr.in) por cidade ou pela localização atual ("clima aqui", botão
+  📍 Minha localização) — só com a permissão do aparelho, coordenada
+  arredondada (~1 km), nunca guardada nem registrada no log; sem
+  permissão, pede a cidade. Diz quando não consegue.
+- **Mapas de verdade** (31/12/2026): "onde fica a Havan", "procura
+  lugar …" e "como chego na Havan" buscam o lugar na hora no Nominatim
+  (sem chave, dados do OpenStreetMap) e a janela mostra até 5 lugares
+  sem repetir, com endereço, mapa embutido do primeiro e botões
+  Rota/Abrir no mapa; o Dot fala os principais. Regras do serviço
+  público: sem autocomplete, resultado em cache no aparelho (mesma
+  busca não bate de novo), atribuição ao OpenStreetMap na janela.
+  Limites ditos na janela: o termo sai do aparelho, lugar fora do
+  OpenStreetMap não aparece, rota com trânsito/tempo é no mapa que
+  abre e a localização dele nunca é mandada pra ninguém. Serviço
+  próprio/licenciado é etapa de lançamento (o público limita a
+  1 busca/segundo pra todos os usuários juntos). Sem resultado ou sem
+  resposta ele diz que não achou, nunca inventa endereço, e deixa
+  busca/rota prontas no mapa.
+- **Notícias de verdade** (31/12/2026): "notícias sobre Anápolis",
+  "manchetes de hoje" e "quais são as manchetes" buscam as manchetes na
+  hora no feed RSS do Google Notícias (pt-BR) convertido pelo serviço
+  público rss2json (sem chave; até 10 itens sem chave, a casca mostra até
+  5 sem repetir) e o Dot fala as 3 principais com a fonte, cada uma com
+  horário ("há 30 min") e botão Ler pra matéria na origem. Limites ditos
+  na janela: o tema da busca sai do aparelho (vai pro serviço de
+  conversão e pro Google); o feed do Google é pra uso pessoal — fonte de
+  notícias licenciada é etapa de lançamento; se o serviço não responder
+  ou vier vazio, ele diz que não conseguiu, nunca inventa manchete e
+  deixa as fontes (G1/BBC/UOL/Google Notícias) prontas pra abrir.
+- **Música de verdade** (31/12/2026): "procura música …", "toca música …"
+  e "quero ouvir …" buscam na hora na API pública de busca do iTunes (sem
+  chave, catálogo do Brasil) e a janela mostra até 5 faixas sem repetir,
+  com capa, artista, álbum e duração; o Dot fala as 3 principais. Botão
+  ▶ Prévia 30s toca a prévia oficial aqui dentro, Anotar guarda na lista do
+  aparelho e "Ouvir inteira" abre a faixa no serviço. Limites ditos na
+  janela: o termo da busca sai do aparelho (vai pra Apple), a prévia é só
+  30 segundos e a música inteira exige o serviço com a conta dele; sem
+  resultado ou sem resposta ele diz que não achou — nunca inventa faixa — e
+  deixa a busca pronta no YouTube Music e no Spotify. Tirar da lista
+  (botão Tirar ou "tira a música … da lista") é nível livre de propósito:
+  o item é só um nome anotado, entra no log e volta com "desfaz".
+- **Vídeos de verdade** (31/12/2026): "procura vídeo …", "procura clipe …"
+  e "quero assistir …" buscam clipes na hora na API pública do iTunes (sem
+  chave, catálogo do Brasil) e a janela mostra até 5 sem repetir, com capa,
+  artista, ano e duração; o Dot fala os 3 principais. Botão ▶ Prévia toca a
+  prévia oficial aqui dentro, Anotar guarda na lista do aparelho e "Ver no
+  YouTube" abre a busca do clipe. Limites ditos na janela: o termo sai do
+  aparelho (vai pra Apple), a prévia é trecho curto e o vídeo inteiro é no
+  serviço; o catálogo de filmes da Apple voltou vazio no teste, então filme
+  e série NÃO são prometidos aqui — pra isso a busca vai montada no YouTube.
+  Sem resultado ou sem resposta ele diz que não achou, nunca inventa vídeo.
+  Tirar da lista (botão Tirar ou "tira o vídeo … da lista") segue o mesmo
+  padrão da Música: nível livre, no log e volta com "desfaz".
+- **Tradutor de verdade** (31/12/2026): "traduz bom dia para inglês",
+  "como se diz obrigado em espanhol" e "traduz good night de inglês para
+  português" buscam a tradução na hora no serviço público gratuito
+  MyMemory (sem chave; português/inglês/espanhol/francês/alemão/italiano,
+  até 500 caracteres por vez) e o Dot fala o resultado, com botão de
+  copiar. Limites ditos na janela: cota diária gratuita, o texto enviado
+  pode ficar na memória pública do serviço (nada sigiloso), e se o serviço
+  não responder ou a cota acabar ele diz que não conseguiu — nunca fala o
+  aviso de erro como se fosse tradução — e deixa o link do Google
+  Tradutor pronto como caminho manual.
+- **Fotos de verdade e seguras** (31/12/2026): foto tirada/escolhida/
+  digitalizada entra com nome, data, hora e origem; foto grande é
+  reduzida (máx. 1280px) pra caber no aparelho; limite de 30 fotos
+  guardadas aqui — no limite ele avisa e recusa a nova, **nunca descarta
+  a antiga em silêncio** (antes passava de 12 e a mais velha sumia).
+  Vista grande com Baixar (manual) e Favoritar; filtro Todas/Favoritas.
+  Voz: "quantas fotos eu tenho", "mostra minhas fotos favoritas",
+  "marca a última foto como favorita" e "apaga a última foto" — apagar
+  é **confirmação reforçada em duas etapas** (conferir o item, confirmar
+  de novo), por voz ou toque, tudo no log. Galeria inteira do aparelho
+  continua inacessível pelo navegador: só entra foto tirada aqui ou
+  escolhida por ele.
+- **Registro manual dito como manual**: Saúde (água/peso/passos) e Finanças
+  (ganhos/gastos/saldo do dia) guardam o que ele ditar, no aparelho;
+  Finanças não movimenta dinheiro — pagar segue confirmação reforçada.
+- **Contatos**: mescla os guardados no aparelho com os sincronizados da
+  conta (`DOTAR_DADOS.contatos`, só na camada privada/versão pessoal —
+  nunca no código público), sem duplicar o igual; sincronizado é só
+  leitura na casca (nem por voz apaga); apagar o guardado no aparelho é
+  confirmação reforçada em duas etapas, por toque ou "apaga o contato
+  Ana", listando nome/telefone/e-mail — nome ambíguo não apaga nenhum.
+  Convidado de
+  compromisso e "prepara minha reunião" cruzam com essa lista e deixam
+  botão de WhatsApp/e-mail pronto — nada é enviado sozinho. Se a conta
+  de contatos não estiver conectada, a casca diz que ainda não estão
+  ligados e o sincronizador segue com as outras fontes.
+- Clima, Música, Mapas, Finanças e Fotos, que antes eram itens simulados
+  da loja, **viraram aplicativos padrão**; a loja passou a oferecer extras
+  (Meditação, Receitas, Podcasts, Jogos, Scanner). Pedir para instalar um
+  padrão explica que já vem no sistema.
+
+Comandos de voz novos além de abrir: "liga para Ana", "manda mensagem para
+Ana dizendo que…", "guarda contato Ana 62 99999-0000", "tira uma foto",
+"grava um áudio", "clima em Anápolis", "clima aqui", "como chego na Havan",
+"cria alarme
+às 7h", "apaga o alarme das 7h" (confirmação reforçada em duas etapas,
+igual a Fotos e Contatos — alarme apagado por engano é compromisso
+perdido; hora com mais de um alarme não apaga nenhum), "tira a música …
+da lista", "tira o vídeo … da lista", "traduz bom dia para inglês",
+"notícias sobre Anápolis",
+"manchetes de hoje", "procura música …",
+"procura vídeo …", "bebi um
+copo de água", "lança gasto de 30 reais de gasolina".
 
 ## WhatsApp: o que dá e o que não dá (honestidade)
 
@@ -176,7 +312,7 @@ com o limite dito na cara, no cartão e aqui:
 
 Pedido do Pedro em 30/12/2026 ("simula a loja onde teria os aplicativos pra
 baixar e vamos fazer esse teste"). A loja entrou na casca como app do
-`REGISTRO_APPS` (🏪 Loja, chip "Abre a loja" na tela), com o limite dito no
+`REGISTRO_APPS` (🏪 Loja, sem opções clicáveis na tela principal), com o limite dito no
 cartão: **é uma simulação com catálogo local**. A loja real — aplicativos
 vindos de fora, download de verdade, assinatura do app e revisão de
 segurança — é etapa com servidor. O processo simulado é o processo real
@@ -185,11 +321,11 @@ desenhado, para o Pedro testar a experiência:
 1. **Catálogo** ("abre a loja"): aplicativos disponíveis com ícone, nome,
    descrição, tamanho, avaliação (★) e as permissões que cada um pede,
    mais a lista dos já instalados no sistema. Catálogo simulado inicial:
-   🌤️ Clima (2,4 MB, ★4,8), 🎵 Música (5,1 MB, ★4,6), 🗺️ Mapas
-   (8,7 MB, ★4,7), 💰 Finanças (3,2 MB, ★4,5), 🖼️ Fotos (4,0 MB, ★4,4)
+   🧘 Meditação (2,4 MB, ★4,8), 🍳 Receitas (5,1 MB, ★4,6),
+   🎧 Podcasts (8,7 MB, ★4,7), 🎮 Jogos (3,2 MB, ★4,5), 📄 Scanner (4,0 MB, ★4,4)
    — tamanhos e avaliações fictícios e coerentes, dados dos apps ditos
    como simulados nas telas deles.
-2. **Instalar** ("instala o aplicativo clima" ou botão Instalar): cartão
+2. **Instalar** ("instala o aplicativo meditação" ou botão Instalar): cartão
    com as **permissões que o app pede** para aprovar ou recusar — nível
    **confirmação** (§6); recusar não instala nada. Aprovando, barra de
    progresso de download/instalação (0→100%) e o app **entra de verdade
@@ -198,7 +334,7 @@ desenhado, para o Pedro testar a experiência:
    você tem" e a instalação fica lembrada no aparelho
    (`store 'appsInstalados'` — reinstala sozinho ao reabrir a casca).
    Abrir um app da loja ainda não instalado oferece a instalação.
-3. **Desinstalar** ("desinstala o aplicativo clima" ou botão no
+3. **Desinstalar** ("desinstala o aplicativo meditação" ou botão no
    catálogo): confirmação antes; confirmado, o app sai do registro, do
    aparelho e fecha se estiver aberto. **Aplicativo do sistema não
    desinstala** (Navegador, WhatsApp, Instagram etc.) — a casca recusa
@@ -211,3 +347,63 @@ catálogo local por um catálogo servido: o app baixa como módulo web
 (HTML/CSS/JS) assinado, o manifesto declara as permissões do mesmo jeito,
 e a aprovação do Pedro continua sendo a trava — nenhum app instala,
 envia, apaga ou paga sem passar pelos níveis do §6.
+
+## Emulação: aplicativo de verdade dentro da janela (31/12/2026)
+
+Pedido do Pedro: "será que a gente consegue emular ele pra fazer um teste,
+eu queria testar aplicativo de verdade funcionando nele". Entrou o app
+🕹️ **Emulador** no registro (comandos: "abre o emulador", "abre o chip-8",
+"emula um aplicativo"), com três caminhos avaliados — e a honestidade de
+qual é emulação de verdade e qual não é:
+
+### 1. CHIP-8 — emulação de verdade, rodando agora ✅
+
+A casca ganhou um emulador CHIP-8 completo: a máquina virtual dos anos
+1970 (COSMAC VIP) com 4 KiB de RAM, 16 registradores V0–VF, pilha de 16
+níveis, timers de 60 Hz, tela monocromática 64×32, keypad hexadecimal de
+16 teclas e as 35 instruções clássicas executadas em ciclo
+fetch-decode-execute, opcode a opcode. O programa que roda é um CHIP-8 de
+verdade, escrito para o Dot AR e livre (bolinha que se move com as teclas
+2/4/6/8, botões na janela): o Dot AR não desenha a bolinha — quem desenha
+é o programa emulado, via instrução `DXYN` (sprite XOR), e a janela mostra
+PC, último opcode e contagem de instruções para provar. Pausar e reiniciar
+na janela; em espera, a emulação pausa e o estado fica guardado. Limite:
+CHIP-8 é uma VM simples de propósito — prova o conceito de emulação
+dentro da janela, não é um console moderno nem um celular.
+
+### 2. Aplicativo web/PWA real embutido — de verdade, quando o site deixa ✅
+
+A mesma janela abre aplicativo web real em `iframe` (Wikipédia e
+OpenStreetMap prontos, campo para qualquer endereço): é o site de verdade
+rodando dentro do Dot AR, não uma cópia. Limite dito na janela: muitos
+sites bloqueiam incorporação (`X-Frame-Options`/CSP — bancos, redes
+sociais, WhatsApp Web), e nesses casos a tela fica em branco; o fallback
+honesto é o botão **Abrir fora**, que abre o serviço em nova aba. Não há
+como forçar um site que bloqueia a rodar embutido sem proxy/servidor
+próprio (etapa futura, com custo e implicações de segurança/login).
+
+### 3. APK Android de verdade — não roda na casca ❌ (decisão do Pedro)
+
+APK continua não convertendo (seção acima) e também não emula dentro de
+uma página: ele precisa de um **emulador Android de verdade**. Caminhos
+reais, nenhum executado sem aprovação:
+
+- **Nuvem (ex.: Appetize.io)**: o emulador Android roda no servidor deles
+  e transmite para o navegador; dá para embutir na janela do Dot AR via
+  iframe/SDK. Exige **conta do Pedro e upload do APK** (o arquivo do app,
+  que só ele tem/detém os direitos de testar). Plano grátis pesquisado em
+  31/12/2026: ~30 minutos/mês, sessões de até 3 minutos; incorporação na
+  página é recurso de plano pago (a partir de dezenas de dólares/mês —
+  conferir preço vigente antes de qualquer decisão). **Nenhuma conta foi
+  criada e nada foi gasto.**
+- **Emulador local/servidor próprio** (Waydroid no Linux, Android Emulator
+  oficial): APK roda de verdade sob nosso controle, mas pesado (GBs de
+  imagem, aceleração de hardware), com a interface do Android aparecendo
+  dentro da janela — etapa de PC/servidor, não da casca no celular.
+- **Reescrever como módulo web** (caminho do produto, seção acima): para o
+  app que importa, recriar a função como app Dot AR comandado por voz.
+
+Para o Pedro testar um APK específico, o próximo passo é dele: dizer qual
+app/APK e aprovar criar a conta no serviço de nuvem (ou fornecer o APK
+para um emulador local quando houver servidor). Sem isso, o que já dá
+para testar de verdade hoje é o CHIP-8 emulado e os apps web embutidos.
